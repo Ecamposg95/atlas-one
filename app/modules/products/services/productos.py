@@ -20,6 +20,7 @@ from app.modules.products.schemas import ProductCreate, ProductUpdate
 from app.modules.products.variant_label import variant_label
 from app.services.barcodes import AsignadorDeCodigos
 from app.services.desglose_fiscal import discrepancia_de_producto, discrepancia_iva
+from app.services.metricas_ventas import ve_costos
 
 from .codigos import asignar_barcode_interno, sku_de_copia, validar_barcode_libre, validar_sku_unico
 from .comun import MANAGER_ROLES, variante_principal, variantes_vivas
@@ -297,6 +298,10 @@ def actualizar_producto(db: Session, org_id: int, user: User, product_id: str, d
     if producto is None:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
     _principal_editable_por_cajero(db, user, producto)
+    if datos.cost is not None and not ve_costos(user):
+        # Quien no ve el costo no lo edita: su formulario ya no lo manda, y si
+        # llega (cliente viejo, archivo, API) se ignora en vez de pisarlo.
+        datos = datos.model_copy(update={"cost": None})
 
     enviados = datos.model_fields_set
     _editar_ficha(producto, datos, enviados)

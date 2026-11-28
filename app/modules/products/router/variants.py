@@ -30,6 +30,7 @@ from app.modules.products.services.variantes import (  # noqa: F401  (re-export 
 from app.modules.products.services.precio_sucursal import fijar_precio_de_sucursal, sucursal_del_precio
 from app.modules.products.services.web import tocar_producto
 from app.modules.products.variant_label import variant_label
+from app.services.metricas_ventas import ve_costos
 
 from ._shared import _PRODUCT_ADVANCED_ROLES, _compute_product_read
 
@@ -145,7 +146,8 @@ def editar_variante(
             fijar_precio_de_sucursal(db, org_id, sucursal_precio, [v], body.price)
         else:
             v.price = body.price
-    if body.cost is not None:
+    if body.cost is not None and ve_costos(current_user):
+        # Quien no ve el costo no lo edita (ver `ocultar_costo`).
         v.cost = body.cost
     v.color, v.size = color, size
     v.variant_name = variant_label(color, size)

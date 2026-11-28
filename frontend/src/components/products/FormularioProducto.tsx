@@ -30,7 +30,7 @@ import { esFilaPrincipal } from '../branch/variantEdit'
 import { variantLabel } from './variantWords'
 import { argsSugerencia, mensajeSugerencia } from './skuSuggest'
 import {
-  armarPayloadAlta, armarPayloadEdicion, erroresDeApi, formDesdeProducto, precioATodasPorDefecto, principalCambio, totalInicial, validarProducto,
+  armarPayloadAlta, armarPayloadEdicion, veCostoEnFormulario, erroresDeApi, formDesdeProducto, precioATodasPorDefecto, principalCambio, totalInicial, validarProducto,
   type EntradaFormulario,
 } from './productoForm'
 import type { Product } from '../../types/products'
@@ -263,7 +263,8 @@ export function FormularioProducto({ mode, productId, variantId, presentacion, o
           <GaleriaProducto productId={loaded.id} imagenHeredada={loaded.image_url} />
         </div>
       )}
-      <ProductCommercialSection value={form} onChange={setField} errors={errors} departments={departments} brands={brands} campos={campos} />
+      <ProductCommercialSection value={form} onChange={setField} errors={errors} departments={departments} brands={brands} campos={campos}
+        muestraCosto={veCostoEnFormulario(mode, isAdmin)} />
       <ProductFiscalSection value={form} onChange={setField} errors={errors} campos={campos} />
       <ProductTieredPricesSection prices={prices} onChange={setPrices} errors={errors}
         titulo={modoBasico ? 'Precio por cantidad' : undefined}

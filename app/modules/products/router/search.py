@@ -79,7 +79,7 @@ from app.core.security import get_current_user
 from app.crud.products import query_visible_products, _is_admin
 from app.modules.products.schemas import ProductRead, StockLevel
 
-from ._shared import _compute_product_read, aplanar_sale_name
+from ._shared import _compute_product_read, aplanar_sale_name, ocultar_costo
 
 logger = logging.getLogger(__name__)
 
@@ -301,7 +301,7 @@ def search_products(
                 p_read.main_packaging_units = box.units_per_package
                 p_read.main_packaging_price = box.package_price
 
-        results.append(p_read)
+        results.append(ocultar_costo(p_read, current_user))
 
     return results
 

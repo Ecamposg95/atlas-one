@@ -9,6 +9,8 @@ interface Props {
   brands: Brand[]
   /** Qué campos ve este giro; sin la prop se ve todo. */
   campos?: CamposProducto
+  /** Sin costo: la cajera o el gerente editando (ver `veCostoEnFormulario`). */
+  muestraCosto?: boolean
 }
 
 /** Los cuatro géneros que acepta el backend (`products.gender`). */
@@ -19,7 +21,7 @@ export const GENEROS = [
   { value: 'NINO', label: 'Niño' },
 ]
 
-export function ProductCommercialSection({ value, onChange, errors, departments, brands, campos = TODO_VISIBLE }: Props) {
+export function ProductCommercialSection({ value, onChange, errors, departments, brands, campos = TODO_VISIBLE, muestraCosto = true }: Props) {
   // Vista previa del nombre de venta: la marca primero, el modelo pegado al
   // nombre. Es exactamente lo que va a leer el cajero en el POS y el ticket.
   const marca = brands.find((b) => b.id === value.brand_id)?.name ?? ''
@@ -84,7 +86,7 @@ export function ProductCommercialSection({ value, onChange, errors, departments,
             onChange={(e) => onChange('price', e.target.value)} />
           {errors.price && <span className="text-rose-400 text-[11px]">{errors.price}</span>}
         </label>
-        <label className="text-xs text-slate-400 space-y-1">
+        {muestraCosto && <label className="text-xs text-slate-400 space-y-1">
           Costo *
           <input type="number" step="0.01" min="0" className="dax-input w-full" value={value.cost}
             onChange={(e) => onChange('cost', e.target.value)} />
@@ -92,7 +94,7 @@ export function ProductCommercialSection({ value, onChange, errors, departments,
           {costOverPrice && (
             <span className="text-amber-400 text-[11px]">Costo mayor al precio — verifica.</span>
           )}
-        </label>
+        </label>}
         <label className="text-xs text-slate-400 flex items-center gap-2">
           <input type="checkbox" checked={value.has_iva}
             onChange={(e) => onChange('has_iva', e.target.checked)} />

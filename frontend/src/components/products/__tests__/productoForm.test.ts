@@ -128,6 +128,18 @@ describe('armarPayloadEdicion', () => {
     expect(plan.productPatch.precio_a_todas_las_tallas).toBeUndefined()   // el precio no cambió
     expect(plan.variantPatch).toBeNull()
   })
+  it('admin: el costo viaja; cajera o gerente: no viaja y no se valida', () => {
+    expect(armarPayloadEdicion(entrada()).productPatch).toHaveProperty('cost')
+    const caja = entrada(undefined, { isAdmin: false })
+    expect(armarPayloadEdicion(caja).productPatch).not.toHaveProperty('cost')
+    // El servidor no le manda el costo: el campo llega vacío y no debe frenar el guardado.
+    expect(validarProducto({ ...caja, form: { ...caja.form, cost: 'x' } }).cost).toBeUndefined()
+  })
+  it('al dar de alta la cajera sí captura el costo', () => {
+    const alta = base({ isAdmin: false, userBranchId: 20 })
+    expect(armarPayloadAlta(alta).cost).toBe(1500)
+    expect(validarProducto({ ...alta, form: { ...alta.form, cost: '-1' } }).cost).toBe('Número ≥ 0')
+  })
   it('con la casilla marcada y el precio cambiado manda la bandera', () => {
     const e = entrada()
     const plan = armarPayloadEdicion({ ...e, form: { ...e.form, price: '4500' } })

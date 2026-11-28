@@ -26,6 +26,7 @@ from app.modules.products.services.importacion import ContextoImportacion, FilaI
 from app.modules.products.services.validaciones import validar_sucursales_de_la_org
 from app.services.barcodes import AsignadorDeCodigos
 
+from app.services.metricas_ventas import ve_costos
 from ._shared import _PRODUCT_ADVANCED_ROLES
 
 logger = logging.getLogger(__name__)
@@ -187,6 +188,10 @@ def export_products_template(
         "SKU", "Nombre", "Descripcion", "Unidad", "Departamento", "Marca", "Codigo Barras",
         "Precio Base", "Costo", "Stock", "Incluye IVA"
     ]
+    if not ve_costos(current_user):
+        # Sin columna (no vacía): al volver a subir el archivo, la importación
+        # deja el costo como estaba (ver `_actualizar_desde_fila`).
+        standard_cols.remove("Costo")
     final_cols = standard_cols + \
                  [f"P{i} {f}" for i in range(1, 6) for f in ["Nombre", "Min", "Precio", "Empaque"]] + \
                  [f"E{i} {f}" for i in range(1, 4) for f in ["Nombre", "Barcode", "Cantidad", "Precio"]] + \

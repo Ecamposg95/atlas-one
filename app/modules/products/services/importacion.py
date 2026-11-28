@@ -31,6 +31,7 @@ from app.models import (
 from app.modules.products.schemas import ProductCreate, ProductVariantCreate
 from app.modules.products.variant_label import COLOR_MAX, SIZE_MAX, clean_attr, variant_label
 from app.services.barcodes import AsignadorDeCodigos, barcode_en_uso
+from app.services.metricas_ventas import ve_costos
 from app.services.desglose_fiscal import discrepancia_iva
 
 from .comun import celda_decimal, celda_texto, celda_vacia, variante_principal
@@ -209,7 +210,11 @@ def _actualizar_desde_fila(db: Session, ctx: ContextoImportacion, variante: Prod
         producto.unit = unidad
     variante.has_iva = has_iva
     variante.price = precio
-    variante.cost = costo
+    # El costo de un producto que ya existe solo lo cambia quien lo ve, y solo
+    # si el archivo trae la columna (el export de la cajera no la lleva: sin
+    # este cuidado, volver a subirlo dejaría todo en costo 0).
+    if "costo" in fila and ve_costos(ctx.user):
+        variante.cost = costo
     if tasa_iva is not None:   # sin la columna no se pisa un 0 % ya guardado
         variante.tax_rate = tasa_iva
     if barcode and barcode != (variante.barcode or ""):

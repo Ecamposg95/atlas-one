@@ -98,7 +98,8 @@ class ProductVariantRead(BaseModel):
     # base. `price` se deja intacto porque es el que edita la ficha de
     # variantes. La llena `_compute_product_read`; no existe en el ORM.
     effective_price: Optional[Decimal] = None
-    cost: Decimal
+    # None = el rol no ve costos (cajera, gerente, vendedor): ver `ocultar_costo`.
+    cost: Optional[Decimal] = None
     has_iva: bool = False
     tax_rate: Decimal = 16.0
     # Existencia de ESTA variante en la sucursal objetivo. La llena
@@ -278,7 +279,8 @@ class ProductRead(BaseModel):
     # Campos computados para facilitar el frontend
     sku: Optional[str] = ""
     barcode: Optional[str] = ""
-    cost: Decimal = Decimal(0)
+    # None = el rol no ve costos (ver `ocultar_costo` en router/_shared.py).
+    cost: Optional[Decimal] = Decimal(0)
     price: Decimal = Decimal(0) # Main variant price
     has_iva: bool = False
     tax_rate: Decimal = 16.0

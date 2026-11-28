@@ -52,6 +52,7 @@ from app.schemas.departments import (
 from app.schemas.brands import BrandCreate, BrandUpdate, BrandResponse
 from app.core.security import get_current_user
 from app.core.tenant_context import get_current_active_organization
+from app.services.metricas_ventas import ve_costos
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,19 @@ def aplanar_sale_name(p_read: ProductRead, p: Product) -> None:
         vr.sale_name = variant_sale_name(
             marca, p.name or "", p.model, vr.color, vr.size, vr.variant_name,
         )
+
+
+def ocultar_costo(p_read: ProductRead, current_user: User) -> ProductRead:
+    """El costo solo viaja a quien lo ve (dueño, administrador, superadmin;
+    misma regla que reportes y valuación, `ve_costos`). A la cajera, al gerente
+    y al vendedor les llega `None`: la pantalla ya no lo pintaba, pero la
+    respuesta lo traía y bastaba abrir las herramientas del navegador.
+    Lo capturan al dar de alta; al editar, su guardado no lo toca."""
+    if not ve_costos(current_user):
+        p_read.cost = None
+        for vr in p_read.variants:
+            vr.cost = None
+    return p_read
 
 
 def _compute_product_read(
@@ -313,4 +327,4 @@ def _compute_product_read(
             for vr in p_read.variants:
                 vr.stock_total = directo.get(vr.id, Decimal(0))
 
-    return p_read
+    return ocultar_costo(p_read, current_user)

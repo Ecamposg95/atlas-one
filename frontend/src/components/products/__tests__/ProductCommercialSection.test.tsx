@@ -27,3 +27,13 @@ describe('ProductCommercialSection: campos por giro', () => {
     expect(screen.queryByText('Modelo')).toBeNull()
   })
 })
+
+describe('ProductCommercialSection: costo', () => {
+  it('se ve por omisión y desaparece con muestraCosto=false', () => {
+    render(<ProductCommercialSection {...props} value={EMPTY_PRODUCT_FORM} />)
+    expect(screen.getByText(/Costo \*/)).toBeTruthy()
+    cleanup()
+    render(<ProductCommercialSection {...props} value={EMPTY_PRODUCT_FORM} muestraCosto={false} />)
+    expect(screen.queryByText(/Costo \*/)).toBeNull()
+  })
+})

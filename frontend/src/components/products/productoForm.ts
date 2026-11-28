@@ -74,6 +74,12 @@ export function discrepanciaIva(form: ProductFormValue): string | null {
   return `Pon ${esperada} en «Tasa IVA (%)» o cambia esta tasa`
 }
 
+/** ¿El formulario muestra y manda el costo? Al dar de alta, todos; al editar,
+ * solo dueño y administrador (el servidor no les manda el costo a los demás). */
+export function veCostoEnFormulario(mode: 'create' | 'edit', isAdmin: boolean): boolean {
+  return mode === 'create' || isAdmin
+}
+
 export function validarProducto(e: EntradaFormulario): ProductErrors {
   const { form, mode, isAdmin, userBranchId, enabledBranchIds, prices, packagings, variantRows, hasVariantsModule } = e
   const errores: ProductErrors = {}
@@ -83,7 +89,9 @@ export function validarProducto(e: EntradaFormulario): ProductErrors {
   const costo = Number(form.cost)
   // El backend rechaza precio 0 (`validar_precio`); avisar aquí evita un 422 opaco.
   if (!Number.isFinite(precio) || precio <= 0) errores.price = 'Precio mayor a 0'
-  if (!Number.isFinite(costo) || costo < 0) errores.cost = 'Número ≥ 0'
+  // Quien no ve costos (cajera, gerente) lo captura al dar de alta, pero al
+  // editar el campo no aparece y su guardado no lo manda (lo ignora el backend).
+  if (veCostoEnFormulario(mode, isAdmin) && (!Number.isFinite(costo) || costo < 0)) errores.cost = 'Número ≥ 0'
   if (mode === 'create') {
     const stock = Number(form.initial_stock || '0')
     if (!Number.isFinite(stock) || stock < 0) errores.initial_stock = 'Número ≥ 0'
@@ -217,7 +225,7 @@ export interface PlanEdicion {
 }
 
 export function armarPayloadEdicion(e: EntradaEdicion): PlanEdicion {
-  const { form, prices, packagings, loaded, variantId, precioATodas } = e
+  const { form, prices, packagings, loaded, variantId, precioATodas, isAdmin } = e
   // El SKU/código de una talla no principal NO puede viajar en PUT /products/{id}:
   // ahí sobrescribiría los de la principal (ver components/branch/variantEdit.ts).
   const identidad = planIdentidadDeFila(loaded, variantId, { sku: form.sku.trim(), barcode: form.barcode.trim() || null })
@@ -225,9 +233,11 @@ export function armarPayloadEdicion(e: EntradaEdicion): PlanEdicion {
   // La bandera viaja solo si la casilla está marcada Y el precio cambió respecto
   // a la principal cargada; si no, guardar el nombre no toca el precio de las tallas.
   const precioCambio = varias && Number(form.price) !== Number(loaded.variants![0].price)
+  const { cost, ...sinCosto } = camposComunes(form)
   return {
     productPatch: {
-      ...camposComunes(form),
+      ...sinCosto,
+      ...(veCostoEnFormulario('edit', isAdmin) ? { cost } : {}),
       ...identidad.productPatch,
       ...(precioATodas && precioCambio ? { precio_a_todas_las_tallas: true } : {}),
       // Cargados desde GET /products/{id}: mandarlos completos conserva lo que había.
