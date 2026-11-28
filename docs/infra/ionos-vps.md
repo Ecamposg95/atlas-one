@@ -1,7 +1,8 @@
 # Infraestructura — VPS IONOS `atlas-prod-01`
 
-> Última actualización: 2026-11-18 — revisión del servidor en vivo (lo que corre, respaldos,
-> acceso). Corte de producción de Railway a este servidor: 2026-09-22.
+> Última actualización: 2026-11-28 — respaldos fuera del servidor (preparados, sin
+> instalar). Revisión del servidor en vivo (lo que corre, respaldos, acceso): 2026-11-18.
+> Corte de producción de Railway a este servidor: 2026-09-22.
 
 **Este servidor es producción desde el 2026-09-22** (`app.atlasone.com.mx`, cliente
 real cobrando — Kaory, Ginebra, Imaltzin, Eleven Fashion, Novedades America, entre
@@ -88,7 +89,8 @@ del servidor, de `caddy` o de `postgres` los tumba a todos a la vez.**
 | `/srv/apps/atlas-one-prod/` | **Producción.** `src/` recibe el código por push de CI/CD (ver abajo); `docker-compose.yml` con `context: ./src` |
 | `/srv/landing/` | Landing estática de `atlasone.com.mx`: un solo `index.html`, cuya fuente es `landing/index.html` de este repo (ver "Landing") |
 | `/srv/apps/{rmazh,hrflow,cortex-agent}/` | Otros proyectos (repositorios propios) |
-| `/srv/backups/` | Dumps + `pg_backup.sh` (cron diario 03:30 en `/etc/cron.d/pg-backup`, retención 14 días) |
+| `/srv/backups/` | Dumps + `pg_backup.sh` (cron diario 03:30 en `/etc/cron.d/pg-backup`, retención 14 días). **En el mismo disco**: la copia fuera del servidor está preparada pero sin instalar, ver "Respaldos fuera del servidor" |
+| `/etc/atlas-respaldos/` | (al instalar) `respaldo.env`, `rclone.conf` y la llave pública age del respaldo fuera del servidor; solo root |
 
 El entorno demo/beta (`atlas-one-beta`, base `atlas_one_beta`) que corrió aquí hasta el
 2026-09-22 se retiró en el corte de producción — `app.atlasone.com.mx` sirve hoy
@@ -193,6 +195,12 @@ significa que no haya respaldo. Comprobar el de hoy:
 ssh ionos 'ls -lht /srv/backups | grep atlas_one_prod | head -3'
 ```
 
+> **Estos respaldos viven en el mismo disco que la base.** Si el servidor se pierde
+> (disco, cuenta de IONOS, intrusión con root, un `rm` equivocado), se pierden la base y
+> sus 14 días de dumps a la vez. La copia cifrada fuera del servidor está preparada en
+> `scripts/infra/` pero **no está instalada** hasta que se haga el alta de "Respaldos
+> fuera del servidor" (abajo); mientras tanto, este riesgo sigue abierto.
+
 La retención solo borra `*.dump`. Los respaldos manuales previos a una escritura
 (`atlas_one_prod_antes_de_<qué>_<fecha>.sql.gz`, ver
 [`../playbooks/altas-de-clientes.md`](../playbooks/altas-de-clientes.md)) **no caducan
@@ -202,6 +210,181 @@ El script respalda **todas** las bases del Postgres, también las de ensayo. Al
 2026-11-18 seguían vivas `atlas_one_ensayo_taza`, `atlas_one_ensayo_taza2`,
 `rmazh_ensayo` y `rmazh_ensayo2` (~1.5 GB entre las cuatro, más su dump de cada noche);
 una base de ensayo se borra al terminar el ensayo.
+
+## Respaldos fuera del servidor
+
+> Estado al 2026-11-28: **preparado en el repo, sin instalar en el servidor.** Hasta que
+> alguien haga el alta de abajo, el único respaldo es el de `/srv/backups`, en el mismo
+> disco.
+
+Cada noche, 45 minutos después del dump local, `scripts/infra/respaldo_fuera.sh` cifra
+los dumps del día y los sube a un bucket S3 compatible (Backblaze B2, o Cloudflare R2),
+con 30 días de retención allá:
+
+```
+03:30  pg_backup.sh   → /srv/backups/<base>_<AAAAMMDD>_<HHMM>.dump   (14 días, mismo disco)
+04:15  respaldo_fuera → age -R llave pública → rclone → bucket/atlas-prod-01/<AAAAMMDD>/
+                          <dump>.age      el dump cifrado
+                          <dump>.sha256   huella del dump sin cifrar (para verificar al bajar)
+```
+
+| Archivo del repo | Dónde va en el servidor |
+|---|---|
+| `scripts/infra/respaldo_fuera.sh` | `/usr/local/sbin/respaldo_fuera.sh` (root, 700) |
+| `scripts/infra/respaldo-fuera.cron` | `/etc/cron.d/respaldo-fuera` (root, 644; sin punto en el nombre o cron lo ignora) |
+| `scripts/infra/respaldo.env.ejemplo` | `/etc/atlas-respaldos/respaldo.env` (root, 600) |
+| `scripts/infra/restaurar_desde_fuera.sh` | **No va al servidor**: corre donde está la llave privada |
+| `scripts/infra/test_respaldo_fuera.sh` | Tampoco: prueba local contra un bucket en un directorio temporal |
+
+Igual que la landing, **el pipeline no instala nada de esto**: `deploy-ionos` solo
+reconstruye `atlas-one-prod`, y `src/scripts` del servidor se vacía en cada deploy, así
+que el script no se corre desde ahí sino desde `/usr/local/sbin`.
+
+**Por qué `age` con solo la llave pública en el servidor** (y no un remoto `crypt` de
+rclone): `crypt` cifra con una contraseña que tiene que vivir en el `rclone.conf` del
+servidor, así que quien se lleve el servidor descifra todos los respaldos del bucket.
+Con `age` el servidor solo puede *cifrar*; la llave privada vive fuera (gestor de
+contraseñas) y un servidor robado no lee ni un respaldo viejo. De paso, el `.age` es un
+archivo normal: se puede bajar y descifrar sin rclone.
+
+**Qué garantiza el script:** falla (código ≠ 0, renglón `ERROR` en la bitácora) si no hay
+dumps del día, si falta el de `atlas_one_prod`, si un dump cambió hace menos de 10 minutos
+(pg_backup sigue escribiendo), si encuentra una llave privada en el servidor, si no puede
+listar el bucket, o si `rclone check` no cuadra lo subido. Es idempotente: si el
+`.sha256` de arriba coincide con el dump local, no lo vuelve a subir; correrlo dos veces
+el mismo día no duplica, y si un dump se regeneró sube solo ese. Una corrida a la vez
+(`flock`). Solo mira `/srv/backups` en primer nivel: los `.sql.gz` manuales previos a una
+escritura y la carpeta `/srv/backups/rmazh/` no suben.
+
+### Alta (una sola vez)
+
+Lo hace el dueño; nada de esto lo puede hacer un agente sin las cuentas.
+
+**1. Bucket y llave (Backblaze B2, recomendado).** B2 deja crear una llave que escribe
+pero **no puede borrar**: un servidor robado no puede vaciar el bucket.
+
+- Crear el bucket `atlas-respaldos-prod`, **privado**, con **Object Lock** activado y
+  retención por omisión de 30 días en modo *Governance* (los archivos no se pueden borrar
+  ni sobrescribir antes de 30 días, ni con la llave del servidor).
+- Regla de ciclo de vida: ocultar archivos a los 31 días de subidos y borrar los ocultos
+  1 día después (`daysFromUploadingToHiding: 31`, `daysFromHidingToDeleting: 1`). Esa
+  regla es la retención; el script no borra (`PODAR=0`).
+- Llave de aplicación **restringida a ese bucket** con `listBuckets, listFiles, readFiles,
+  writeFiles` y **sin `deleteFiles`**. Leer no es riesgo: lo de arriba está cifrado y el
+  servidor no tiene con qué descifrarlo; el script lo usa para la huella y `rclone check`.
+  Con la CLI: `b2 key create --bucket atlas-respaldos-prod atlas-prod-01-respaldos
+  listBuckets,listFiles,readFiles,writeFiles`. Guardar `keyID` y `applicationKey`.
+- Otra llave **solo de lectura** (`listBuckets, listFiles, readFiles`) para la máquina
+  donde se restaura.
+
+*Si se usa Cloudflare R2:* el token de R2 "Object Read & Write" del bucket también puede
+borrar. Compensarlo con un *bucket lock* de 30 días y una regla de ciclo de vida que borre
+a los 31; con esas dos reglas `PODAR=0` igual. Si no hay bucket lock, `PODAR=1` y el script
+poda las carpetas de día con más de 30 días.
+
+**2. Par de llaves age, FUERA del servidor** (en la laptop del dueño):
+
+```bash
+age-keygen -o atlas-respaldos.key       # imprime "Public key: age1..."
+age-keygen -y atlas-respaldos.key       # la pública, para el servidor
+```
+
+`atlas-respaldos.key` (empieza con `AGE-SECRET-KEY-`) es la **única** forma de leer los
+respaldos: guardarla en el gestor de contraseñas como archivo adjunto y en una segunda
+copia fuera de línea (USB en un cajón). Si se pierde, los respaldos del bucket son ruido.
+Se puede proteger con contraseña: `age -p -o atlas-respaldos.key.age atlas-respaldos.key`
+(age la pide al descifrar). Para que una segunda persona pueda restaurar sin compartir
+la llave, generar otro par y poner las dos públicas en `destinatarios.age`, una por línea.
+
+**3. Instalar en el VPS** (Ubuntu 24.04 trae los dos en `universe`):
+
+```bash
+ssh ionos 'apt-get update && apt-get install -y age rclone'
+ssh ionos 'install -d -m 700 /etc/atlas-respaldos /var/lib/atlas-respaldos'
+# Llave PÚBLICA (la línea age1...), nunca la privada: el script se niega a correr si la ve.
+echo 'age1...' | ssh ionos 'cat > /etc/atlas-respaldos/destinatarios.age && chmod 600 /etc/atlas-respaldos/destinatarios.age'
+# Script, cron y configuración, siempre desde main:
+git show main:scripts/infra/respaldo_fuera.sh | ssh ionos 'cat > /usr/local/sbin/respaldo_fuera.sh && chmod 700 /usr/local/sbin/respaldo_fuera.sh'
+git show main:scripts/infra/respaldo.env.ejemplo | ssh ionos 'cat > /etc/atlas-respaldos/respaldo.env && chmod 600 /etc/atlas-respaldos/respaldo.env'
+```
+
+`/etc/atlas-respaldos/rclone.conf` (root, 600) con la llave del paso 1. Escribirlo en el
+servidor con `nano`, no pegarlo en un chat ni en el repo:
+
+```ini
+[respaldos]
+type = b2
+account = <keyID>
+key = <applicationKey>
+hard_delete = false
+```
+
+Para R2 la sección es `type = s3`, `provider = Cloudflare`, `access_key_id`,
+`secret_access_key`, `endpoint = https://<account_id>.r2.cloudflarestorage.com`,
+`acl = private`, `no_check_bucket = true`.
+
+Revisar `respaldo.env`: `REMOTO=respaldos:atlas-respaldos-prod/atlas-prod-01`, `PODAR=0`
+con Object Lock + ciclo de vida, y en `OBLIGATORIAS` las bases sin las que la noche cuenta
+como fallida (comprobar los nombres con `ls /srv/backups`).
+
+**4. Primera corrida a mano y luego el cron:**
+
+```bash
+ssh ionos '/usr/local/sbin/respaldo_fuera.sh && cat /var/lib/atlas-respaldos/ultimo_exito'
+ssh ionos 'rclone --config /etc/atlas-respaldos/rclone.conf lsl respaldos:atlas-respaldos-prod/atlas-prod-01/$(date +%Y%m%d)'
+ssh ionos '/usr/local/sbin/respaldo_fuera.sh'      # la segunda dice "ya estaba" en todo
+git show main:scripts/infra/respaldo-fuera.cron | ssh ionos 'cat > /etc/cron.d/respaldo-fuera && chmod 644 /etc/cron.d/respaldo-fuera'
+```
+
+Antes de dar el alta por terminada, hacer la prueba de restauración de abajo una vez. Un
+respaldo que nunca se restauró no es un respaldo.
+
+### Prueba de restauración (mensual, primer lunes)
+
+En la laptop donde está la llave privada, con rclone configurado con la llave **de solo
+lectura** (un `respaldo.env` propio con `REMOTO` y `RCLONE_CONFIG`):
+
+```bash
+export RESPALDO_CONF=~/atlas-respaldos/respaldo.env
+scripts/infra/restaurar_desde_fuera.sh --listar                       # días disponibles
+scripts/infra/restaurar_desde_fuera.sh --fecha <AAAAMMDD> --base atlas_one_prod \
+    --identidad ~/atlas-respaldos/atlas-respaldos.key --destino /tmp/restauracion
+```
+
+Baja, descifra, comprueba la huella contra la del servidor e imprime los comandos para
+restaurar en una base de **ensayo** (`restauracion_atlas_one_prod_<fecha>`), en un
+Postgres 18 desechable local o en el compartido del VPS. Nunca sobre `atlas_one_prod`.
+Pasa si `pg_restore` termina sin errores y `SELECT count(*) FROM sales_documents` da lo
+mismo que producción tenía esa noche (cerca de lo de hoy menos las ventas del día). Borrar
+la base de ensayo y los `.dump` descifrados al terminar: son datos reales de las tiendas.
+Anotar la fecha y el resultado aquí:
+
+| Fecha | Día restaurado | Resultado |
+|---|---|---|
+| — | — | pendiente (primera prueba al hacer el alta) |
+
+### Qué vigilar
+
+- **Que corrió hoy:** `cat /var/lib/atlas-respaldos/ultimo_exito` debe tener la fecha de
+  hoy después de las 04:15. Si existe `/srv/backups/check_health.sh`, sumarle la misma
+  comprobación que ya hace con el dump de `atlas_one_prod` (desde las 05:00, para que
+  no avise de madrugada antes de que el cron corra):
+
+  ```bash
+  if [ "$(date +%H)" -ge 5 ] && ! grep -qs "$(date +%Y%m%d)" /var/lib/atlas-respaldos/ultimo_exito; then
+    FALLAS="${FALLAS}\nNo subió el respaldo fuera del servidor de hoy"
+  fi
+  ```
+- **Aviso sin depender del servidor:** `PING_EXITO_URL` en `respaldo.env` (healthchecks.io
+  gratis, o similar) recibe un ping solo cuando todo salió bien; si un día no llega,
+  el servicio avisa por correo. Es la única alarma que también suena si el servidor
+  entero desaparece.
+- **Bitácora:** `/var/log/respaldo-fuera.log` y syslog (`journalctl -t respaldo-fuera`).
+  Buscar `ERROR`.
+- **El bucket:** que el tamaño crezca y se estabilice en ~30 días de dumps (la regla de
+  ciclo de vida funcionando), y la factura del proveedor.
+- **La llave privada:** que siga en el gestor de contraseñas. Probarla en la restauración
+  mensual es la forma de saberlo.
 
 ## Monitoreo
 
@@ -226,7 +409,12 @@ docker events --filter event=die --filter event=oom --filter event=health_status
   vencido desde el 2026-07-19 y ese dominio se imprime en cada ticket
 - ~~Apagar el proyecto `atlas-bos` en Railway~~ — al 2026-11-18 ya no aparece en la
   cuenta y `atlas-one.up.railway.app` responde 404. **Ya no hay rollback a Railway**: el
-  único camino de vuelta es el de `docs/DEPLOY.md §4` más los respaldos de `/srv/backups`.
+  único camino de vuelta es el de `docs/DEPLOY.md §4` más los respaldos de `/srv/backups`
+  (y, cuando se instale, la copia del bucket).
+- **Respaldos fuera del servidor: preparados, sin instalar.** Scripts en `scripts/infra/`
+  desde el 2026-11-28; falta el alta de "Respaldos fuera del servidor" (bucket, llaves,
+  instalación, primera prueba de restauración). Hasta entonces los respaldos viven solo
+  en el mismo disco que la base.
 - **Actualizaciones y reinicio del servidor.** Al 2026-11-18: 112 días encendido, 57
   actualizaciones por aplicar y `/var/run/reboot-required` presente. Hacerlo fuera del
   horario de las tiendas; reinicia también rmazh y hrflow.
