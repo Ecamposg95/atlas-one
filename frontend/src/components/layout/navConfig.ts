@@ -33,7 +33,7 @@ export const BRANCH_NAV_GROUPS: { header: string; urls: string[] }[] = [
 // el punto de venta es de la cajera (ver ROLE_ROUTES.ADMINISTRADOR).
 export const HQ_NAV_GROUPS: { header: string; urls: string[] }[] = [
   { header: 'Operación',    urls: ['/hq/operations', '/hq/reports-hub', '/hq/valor-inventario'] },
-  { header: 'Ventas',       urls: ['/sales', '/returns', '/cash-history', '/quotes', '/quotes/new', '/seguimiento'] },
+  { header: 'Ventas',       urls: ['/sales', '/returns', '/vales', '/cash-history', '/quotes', '/quotes/new', '/seguimiento'] },
   { header: 'Catálogo',     urls: ['/products', '/fotos', '/departments', '/brands', '/labels'] },
   { header: 'Inventario',   urls: ['/inventory', '/inventory/conteos', '/inventory/cargas', '/mobile/query', '/logistics', '/boxes'] },
   { header: 'Compras',      urls: ['/purchases', '/expenses'] },
@@ -92,6 +92,8 @@ export const ALL_NAV: NavItem[] = [
   { label: 'Ventas',            short: 'VTA', icon: 'fa-receipt',             url: '/sales',            group: 'pos',  sort: 2  },
   { label: 'Corte de caja',     short: 'CRT', icon: 'fa-vault',               url: '/cash-history',     group: 'pos',  sort: 3  },
   { label: 'Devoluciones',      short: 'DEV', icon: 'fa-undo',                url: '/returns',          group: 'pos',  sort: 4  },
+  // Vales de tienda: nacen en una devolución; la caja los consulta por código en el POS (la lista le da 403).
+  { label: 'Vales',             short: 'VLE', icon: 'fa-ticket',              url: '/vales',            group: 'pos',  sort: 4.5, module: 'returns' },
   { label: 'Productos',         short: 'PRD', icon: 'fa-barcode',             url: '/products',         group: 'pos',  sort: 5  },
   { label: 'Reportes',          short: 'REP', icon: 'fa-chart-pie',           url: '/reports',          group: 'pos',  sort: 6  },
   { label: 'Configuración',     short: 'CFG', icon: 'fa-gear',                url: '/configuracion', group: 'pos',  sort: 7  },
@@ -117,9 +119,9 @@ export const ROLE_ROUTES: Record<Role, string[]> = {
   // admin, no en la de quien está en el mostrador, y hubo que mover ventas a
   // mano por eso. El backend sigue aceptando al admin en `create_sale` (se usa
   // para capturar ventas históricas por API); esto es solo la navegación.
-  ADMINISTRADOR:    ['/mobile/query','/fotos','/sales','/returns','/products','/inventory','/inventory/cargas','/configuracion','/labels','/mobile/owner','/cash-history','/hq/operations','/hq/reports-hub','/hq/valor-inventario','/inventory/conteos','/departments','/users','/customers','/customers/cobranza','/brands','/hr','/hr/me','/logistics','/boxes','/quotes','/quotes/new','/seguimiento','/purchases','/expenses','/appointments','/commissions','/memberships','/recipes','/ai','/tables','/kitchen','/meseros','/bar/bottles','/menu','/mobile/comanda'],
-  DUEÑO:            ['/mobile/query','/fotos','/pos','/sales','/returns','/products','/inventory','/inventory/cargas','/configuracion','/labels','/mobile/owner','/cash-history','/hq/operations','/hq/reports-hub','/hq/valor-inventario','/inventory/conteos','/customers','/customers/cobranza','/hr/me','/logistics','/boxes','/quotes','/quotes/new','/seguimiento','/purchases','/expenses','/appointments','/commissions','/memberships','/recipes','/ai','/tables','/kitchen','/meseros','/bar/bottles','/menu','/mobile/comanda'],
-  GERENTE:          ['/mobile/query','/fotos','/labels','/inventory/cargas','/configuracion','/cash-history','/reports','/hq/valor-inventario','/hr/me','/products','/pos','/sales','/customers','/customers/cobranza','/returns','/atlas-pos','/tables','/kitchen','/recipes','/meseros','/bar/bottles','/menu','/mobile/comanda'],
+  ADMINISTRADOR:    ['/mobile/query','/fotos','/sales','/returns','/vales','/products','/inventory','/inventory/cargas','/configuracion','/labels','/mobile/owner','/cash-history','/hq/operations','/hq/reports-hub','/hq/valor-inventario','/inventory/conteos','/departments','/users','/customers','/customers/cobranza','/brands','/hr','/hr/me','/logistics','/boxes','/quotes','/quotes/new','/seguimiento','/purchases','/expenses','/appointments','/commissions','/memberships','/recipes','/ai','/tables','/kitchen','/meseros','/bar/bottles','/menu','/mobile/comanda'],
+  DUEÑO:            ['/mobile/query','/fotos','/pos','/sales','/returns','/vales','/products','/inventory','/inventory/cargas','/configuracion','/labels','/mobile/owner','/cash-history','/hq/operations','/hq/reports-hub','/hq/valor-inventario','/inventory/conteos','/customers','/customers/cobranza','/hr/me','/logistics','/boxes','/quotes','/quotes/new','/seguimiento','/purchases','/expenses','/appointments','/commissions','/memberships','/recipes','/ai','/tables','/kitchen','/meseros','/bar/bottles','/menu','/mobile/comanda'],
+  GERENTE:          ['/mobile/query','/fotos','/labels','/inventory/cargas','/configuracion','/cash-history','/reports','/hq/valor-inventario','/hr/me','/products','/pos','/sales','/customers','/customers/cobranza','/returns','/vales','/atlas-pos','/tables','/kitchen','/recipes','/meseros','/bar/bottles','/menu','/mobile/comanda'],
   CAJERO:           ['/mobile/query','/fotos','/labels','/pos','/cash-history','/hr/me','/products','/configuracion','/sales','/customers','/returns','/atlas-pos','/tables','/kitchen','/bar/bottles','/menu','/mobile/comanda'],
   // Vendedor (2026-11-20): rol de mostrador con menú corto. Usa el mismo armazón
   // responsivo que la cajera, ya no el móvil de cotizaciones. No edita catálogo,

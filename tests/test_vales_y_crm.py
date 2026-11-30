@@ -204,3 +204,37 @@ def test_seguimiento_crear_listar_y_cerrar(client, db, org, cajero_a, auth_cajer
     assert h.json()["status"] == "HECHO" and h.json()["resultado"] == "Pasa el sábado"
     assert client.get("/api/customers/seguimiento", headers=auth_admin).json()["items"] == []
     assert len(client.get(f"/api/customers/{cid}/ficha", headers=auth_admin).json()["seguimiento"]) == 1
+
+
+def test_lista_de_vales_filtra_por_texto_sucursal_y_fecha(client, db, org, branch_a, branch_b, auth_admin, auth_gerente_a):
+    """Pantalla Vales (2026-11-29): búsqueda por código o cliente, sucursal que
+    lo emitió y día de emisión; nunca enseña vales de otra organización."""
+    from datetime import datetime, timezone
+    from app.models.organization import Organization
+    from app.services.vales import emitir_vale
+    a = emitir_vale(db, org_id=org.id, amount=Decimal("100"), branch_id=branch_a.id, customer_name="Lucía Pérez")
+    b = emitir_vale(db, org_id=org.id, amount=Decimal("50"), branch_id=branch_b.id, customer_name="Mario Ruiz")
+    otra = Organization(name="Otra tienda")
+    db.add(otra); db.flush()
+    emitir_vale(db, org_id=otra.id, amount=Decimal("70"), customer_name="Lucía Pérez")
+    a.created_at = datetime(2026, 11, 2, 18, 0, tzinfo=timezone.utc)
+    b.created_at = datetime(2026, 11, 20, 18, 0, tzinfo=timezone.utc)
+    db.commit()
+
+    def lista(headers=auth_admin, **params):
+        r = client.get("/api/vales/", headers=headers, params=params)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    todo = lista()
+    assert todo["total"] == 2
+    assert {i["code"]: i["branch_name"] for i in todo["items"]} == {a.code: branch_a.name, b.code: branch_b.name}
+    assert [i["code"] for i in lista(q="lucía")["items"]] == [a.code]
+    assert [i["code"] for i in lista(q=f"vale:{b.code[:4].lower()}")["items"]] == [b.code]
+    assert [i["code"] for i in lista(branch_id=branch_b.id)["items"]] == [b.code]
+    assert [i["code"] for i in lista(start_date="2026-11-01", end_date="2026-11-10")["items"]] == [a.code]
+    assert lista(estado="cancelado")["total"] == 0
+    # El gerente consulta la lista (toda la organización: el vale se cobra en cualquier sucursal)
+    assert lista(headers=auth_gerente_a)["total"] == 2
+    assert client.get("/api/vales/", headers=auth_admin,
+                      params={"start_date": "2026-11-10", "end_date": "2026-11-01"}).status_code == 422

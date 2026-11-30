@@ -55,6 +55,7 @@ Las vistas marcadas 📱 se adaptan a teléfono con el kit de `components/ui/` (
 | `/sales` | `sales/SalesHistory` (Ventas: cajera y gerente ven su sucursal; admin y dueño toda la org, con selector si hay más de una sucursal que vende) | Todos | pos |
 | `/quotes`, `/quotes/new` | `sales/Quotes`, `QuoteMaker` | Admin, Dueño | quotes |
 | `/returns` | `sales/Returns` (cajera: `ReturnsBranchView`; gerente, admin y dueño: bandeja con periodo; admin y dueño con selector de sucursal) | Todos | returns |
+| `/vales` | `sales/Vales` (lista de vales de tienda; cancelar solo admin y dueño) | Admin, Dueño, Gerente | returns |
 | `/seguimiento` | `sales/Seguimiento` | Admin, Dueño | quotes |
 | `/hq/operations` | `hq/Inicio` (básico y completo: misma pantalla; en completo monta las cuatro gráficas de `hq/InicioGraficas` con `lazy()`) | Admin, Dueño | pos |
 | `/hq/reports-hub` | `reports/Reportes` (con selector de sucursal; básico y completo) | Admin, Dueño | pos |
@@ -230,6 +231,12 @@ Las vistas marcadas 📱 se adaptan a teléfono con el kit de `components/ui/` (
 - **Quién la ve:** todos — módulo `returns`. `CAN_APPROVE` = Admin/Dueño/Gerente. Admin y dueño con más de una sucursal que vende ven el selector y la columna «Sucursal». El gerente no tiene selector pero sí la columna: `GET /returns/` lo trata como rol de oficina (`HQ_ROLES` de `metricas_ventas.py`) y le devuelve toda la organización, como antes de la fusión. El ítem de menú no lleva `module:` a propósito: un solo ítem para todos los roles.
 - **Datos/API:** `returnsApi.list/approve/reject`, `organizationApi.getBranches` (solo HQ).
 - **Notas:** estados con `estadoDevolucion` («Por aprobar», «Aprobada», «Rechazada»). **Gotcha:** hooks tras early-return (`Returns` → `ReturnsAdminView`).
+
+### `/vales` — Vales de tienda 📱
+- **Archivo:** `pages/sales/Vales.tsx` (2026-11-29). Está en `PAGINAS` de `responsivoOla2.test.ts` y en `LIMPIOS` de `coloresPorTokens`.
+- **Propósito:** lista de los vales que emiten las devoluciones (código, cliente, monto original, saldo, estado, sucursal que lo emitió, fecha). Filtros: estado (arranca en «Con saldo»; se aplica al elegirlo), texto (código con o sin `VALE:`, o nombre del cliente), periodo de emisión (día de México) y, para admin y dueño con más de una sucursal que vende, la sucursal que lo emitió; texto y fechas con «Buscar». Páginas de 200 con «Cargar más». Detalle en `ui/Modal` con los movimientos (`GET /vales/{código}`: emisión, cobro, regreso por venta cancelada, cancelación). Cancelar abre un `ui/Modal` de confirmación (el endpoint no pide motivo) y enseña el `detail` del backend si falla.
+- **Quién la ve:** Admin, Dueño y Gerente — módulo `returns`; escondida del menú en modo básico (la URL abre). La caja no la tiene: `GET /vales/` le da 403 y consulta el vale por código en el POS. Solo admin y dueño ven «Cancelar» (`require_admin_or_owner`), y solo en vales con saldo. El gerente ve la columna «Sucursal» porque recibe toda la organización (el vale se cobra en cualquier sucursal).
+- **Datos/API:** `valesApi.listar/consultar/cancelar`, `organizationApi.getBranches` (solo admin y dueño).
 
 ### `/seguimiento` — Pedidos abiertos 📱
 - **Archivo:** `pages/sales/Seguimiento.tsx` (155 líneas)

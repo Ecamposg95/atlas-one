@@ -1,15 +1,18 @@
 """Vales de tienda: consulta en el mostrador, lista para la gerencia y
 cancelación (solo administrador/dueño). La emisión vive en la devolución
 (`app/crud/returns.py`) y el cobro en `create_sale` (`app/services/vales.py`)."""
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import false, or_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.security.guards import require_admin_or_owner
 from app.core.tenant_context import get_current_active_organization
+from app.models.organization import Branch
 from app.models.users import User
 from app.models.vales import StoreVoucher, StoreVoucherMovement
 from app.services import vales as svc
@@ -22,23 +25,53 @@ router = APIRouter()
 def listar_vales(
     estado: Optional[str] = Query(None),          # ACTIVO | AGOTADO | CANCELADO
     customer_id: Optional[int] = Query(None),
-    skip: int = 0,
+    q: Optional[str] = Query(None, max_length=100),   # código o nombre del cliente
+    branch_id: Optional[int] = Query(None),        # sucursal que lo emitió
+    start_date: Optional[date] = None,             # día de México de la emisión
+    end_date: Optional[date] = None,
+    skip: int = Query(0, ge=0),
     limit: int = Query(50, le=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
-    """Lista de vales. La caja no la ve: consulta un vale por su código."""
+    """Lista de vales. La caja no la ve: consulta un vale por su código.
+    El vale se cobra en cualquier sucursal de la organización, así que la lista
+    es de toda la organización; `branch_id` solo filtra por quién lo emitió."""
+    from app.services import metricas_ventas as mv
+
     if es_cajero(current_user):
         raise HTTPException(status_code=403, detail="La lista de vales es de la gerencia. Consulta el vale por su código.")
-    q = db.query(StoreVoucher).filter(StoreVoucher.organization_id == org_id)
+    q_ = db.query(StoreVoucher).filter(StoreVoucher.organization_id == org_id)
     if estado:
-        q = q.filter(StoreVoucher.status == estado.upper())
+        q_ = q_.filter(StoreVoucher.status == estado.upper())
     if customer_id is not None:
-        q = q.filter(StoreVoucher.customer_id == customer_id)
-    total = q.count()
-    filas = q.order_by(StoreVoucher.created_at.desc()).offset(skip).limit(limit).all()
-    return {"items": [svc.a_dict(v) for v in filas], "total": total}
+        q_ = q_.filter(StoreVoucher.customer_id == customer_id)
+    if branch_id is not None:
+        q_ = q_.filter(StoreVoucher.branch_id == branch_id)
+    texto = (q or "").strip()
+    if texto:
+        codigo = svc.normalizar_codigo(texto)
+        q_ = q_.filter(or_(
+            StoreVoucher.code.ilike(f"%{codigo}%") if codigo else false(),
+            StoreVoucher.customer_name.ilike(f"%{texto}%"),
+        ))
+    if start_date or end_date:
+        periodo = mv.periodo_de_query(start_date, end_date)
+        q_ = q_.filter(mv.dia_mx(StoreVoucher.created_at) >= periodo.inicio,
+                       mv.dia_mx(StoreVoucher.created_at) <= periodo.fin)
+    total = q_.count()
+    filas = q_.order_by(StoreVoucher.created_at.desc()).offset(skip).limit(limit).all()
+    ids = {v.branch_id for v in filas if v.branch_id is not None}
+    nombres = dict(
+        db.query(Branch.id, Branch.name).filter(Branch.organization_id == org_id, Branch.id.in_(ids)).all()
+    ) if ids else {}
+    items = []
+    for v in filas:
+        d = svc.a_dict(v)
+        d["branch_name"] = nombres.get(v.branch_id)
+        items.append(d)
+    return {"items": items, "total": total}
 
 
 @router.get("/{codigo}")
