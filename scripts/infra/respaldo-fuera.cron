@@ -1,0 +1,17 @@
+# /etc/cron.d/respaldo-fuera — copia cifrada de los dumps del día fuera del servidor.
+#
+# Plantilla versionada en scripts/infra/respaldo-fuera.cron (repo Atlas ONE). Instalar:
+#   install -m 644 -o root -g root respaldo-fuera.cron /etc/cron.d/respaldo-fuera
+# (el nombre en /etc/cron.d no puede llevar punto: cron ignora "respaldo-fuera.cron").
+#
+# 04:15 = 45 min después de /etc/cron.d/pg-backup (03:30), en la misma zona horaria del
+# servidor, para que la fecha de hoy coincida con la del nombre de los dumps. Si
+# pg-backup cambia de hora, mover esta línea con él.
+#
+# La salida va a la bitácora del propio script (/var/log/respaldo-fuera.log y syslog,
+# etiqueta respaldo-fuera); aquí solo se descarta lo que ya quedó registrado.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+15 4 * * * root /usr/local/sbin/respaldo_fuera.sh >/dev/null 2>&1

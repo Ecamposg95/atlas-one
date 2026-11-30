@@ -63,7 +63,8 @@ Dinero
 Servidor
 - Ventana de mantenimiento: 57 actualizaciones y reinicio (tumba también rmazh y hrflow; avisar).
 - Certificado de `rmazh.mx` (sale en los tickets).
-- Respaldos fuera del servidor.
+- Respaldos fuera del servidor. *(2026-11-28: scripts listos en `scripts/infra/`; falta
+  el alta en el servidor — `docs/infra/ionos-vps.md`, "Respaldos fuera del servidor".)*
 
 ## 5. F1: Agente Atlas
 

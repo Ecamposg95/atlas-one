@@ -213,6 +213,9 @@ Hallazgos de la inspección del 2026-09-01:
 - **Los respaldos sólo viven en el mismo disco** (`/srv/backups`, cron diario
   03:30, retención 14 días). Falta copia fuera del servidor y una restauración
   de prueba automatizada: un respaldo que nunca se restauró no es un respaldo.
+  *(2026-11-28: copia cifrada a un bucket B2/R2 preparada en `scripts/infra/`, con
+  prueba de restauración mensual; pendiente de instalar — ver
+  `docs/infra/ionos-vps.md`, "Respaldos fuera del servidor".)*
 - **Sin límite de logs de Docker** — no existe `/etc/docker/daemon.json`. Hoy
   ocupan 51 MB; con Loki y más servicios crecerá sin techo. Fijar `json-file`
   con `max-size` y `max-file`.
