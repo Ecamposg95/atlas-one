@@ -60,6 +60,7 @@ const SalesHistory    = lazy(() => import('./pages/sales/SalesHistory').then(m =
 const Quotes          = lazy(() => import('./pages/sales/Quotes').then(m => ({ default: m.Quotes })))
 const QuoteMaker      = lazy(() => import('./pages/sales/QuoteMaker').then(m => ({ default: m.QuoteMaker })))
 const Returns         = lazy(() => import('./pages/sales/Returns').then(m => ({ default: m.Returns })))
+const Vales           = lazy(() => import('./pages/sales/Vales').then(m => ({ default: m.Vales })))
 const Seguimiento     = lazy(() => import('./pages/sales/Seguimiento').then(m => ({ default: m.Seguimiento })))
 
 // Finance
@@ -309,6 +310,7 @@ export default function App() {
           <Route path="quotes"        element={<RutaPorRol url="/quotes"><Suspense fallback={<PageLoader />}><Quotes /></Suspense></RutaPorRol>} />
           <Route path="quotes/new"    element={<RutaPorRol url="/quotes/new"><Suspense fallback={<PageLoader />}><QuoteMaker /></Suspense></RutaPorRol>} />
           <Route path="returns"       element={<RutaPorRol url="/returns"><Suspense fallback={<PageLoader />}><Returns /></Suspense></RutaPorRol>} />
+          <Route path="vales"         element={<RutaPorRol url="/vales"><Suspense fallback={<PageLoader />}><Vales /></Suspense></RutaPorRol>} />
           <Route path="seguimiento"   element={<RutaPorRol url="/seguimiento"><Suspense fallback={<PageLoader />}><Seguimiento /></Suspense></RutaPorRol>} />
 
           {/* Finanzas */}

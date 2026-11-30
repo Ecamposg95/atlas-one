@@ -10,6 +10,9 @@ export interface Vale {
   customer_id?: number | null
   customer_name?: string | null
   return_id?: string | null
+  /** Sucursal que lo emitió (la lista trae también su nombre). */
+  branch_id?: number | null
+  branch_name?: string | null
   created_at?: string
   movimientos?: { kind: string; amount: number | string; created_at: string; sales_document_id?: string | null }[]
 }
@@ -17,15 +20,29 @@ export interface Vale {
 /** Referencia con la que el vale viaja como pago en el cobro (`OTHER`). */
 export const referenciaDeVale = (code: string) => `VALE:${code}`
 
+export interface FiltrosVales {
+  estado?: string
+  customer_id?: number
+  /** Código (con o sin `VALE:`) o nombre del cliente. */
+  q?: string
+  branch_id?: number
+  start_date?: string
+  end_date?: string
+  skip?: number
+  limit?: number
+}
+
 export const valesApi = {
   consultar: async (codigo: string): Promise<Vale> => {
     const { data } = await client.get<Vale>(`/vales/${encodeURIComponent(codigo.trim())}`)
     return data
   },
-  listar: async (params?: { estado?: string; customer_id?: number; limit?: number }): Promise<{ items: Vale[]; total: number }> => {
+  /** Lista de la gerencia (la caja recibe 403). Fechas = día de México de la emisión. */
+  listar: async (params?: FiltrosVales): Promise<{ items: Vale[]; total: number }> => {
     const { data } = await client.get<{ items: Vale[]; total: number }>('/vales/', { params })
     return data
   },
+  /** Solo administrador y dueño; anula el saldo que le quede. */
   cancelar: async (id: string): Promise<Vale> => {
     const { data } = await client.post<Vale>(`/vales/${id}/cancelar`)
     return data

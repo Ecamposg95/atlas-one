@@ -41,7 +41,7 @@ const LIMPIOS = [
   'pages/hq/Inicio.tsx', 'pages/hq/InicioGraficas.tsx', 'pages/reports/Reportes.tsx', 'pages/reports/presetsReportes.ts',
   'components/reports/Heatmap.tsx', 'components/reports/ValorTiendaCard.tsx', 'components/ui/KpiCard.tsx',
   // Fase 3 (fusiones): las pantallas que sobreviven se reescribieron solo con tokens.
-  'pages/sales/SalesHistory.tsx', 'pages/sales/Returns.tsx', 'pages/inventory/Inventory.tsx', 'pages/core/catalogActions.ts',
+  'pages/sales/SalesHistory.tsx', 'pages/sales/Returns.tsx', 'pages/sales/Vales.tsx', 'pages/inventory/Inventory.tsx', 'pages/core/catalogActions.ts',
   // Centro de ajustes: la pestaña Sucursales (une el tablero /hq/branches y el alta de Empresa).
   'pages/core/Sucursales.tsx',
 ]
