@@ -439,6 +439,68 @@ def _deuda_cargada_por_documento(
         db, org_id=org_id, documento=documento, customer_id=customer_id)
 
 
+@router.get("/productos-vendidos", response_model=List[Dict[str, Any]])
+def buscar_productos_vendidos(
+    q: str = Query(..., min_length=2, max_length=80),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    org_id: int = Depends(get_current_active_organization),
+):
+    """Buscador del filtro «Producto» de Ventas: productos que aparecen en algún
+    ticket, aunque hoy estén inactivos, sin habilitar en la sucursal o con la
+    talla retirada (el buscador del POS los esconde, y son justo los que más se
+    buscan en ventas viejas). Mismo ámbito por sucursal que `GET /sales/`:
+    dueño, administrador y superadmin ven la organización; los demás, su sucursal.
+    Solo lectura: no toca el cobro."""
+    from sqlalchemy import select as _select
+    from app.models import Brand
+    from app.modules.products.sale_name import sale_name, variant_sale_name
+    from app.services.metricas_ventas import ve_costos
+
+    docs = _select(SalesDocument.id).where(SalesDocument.organization_id == org_id)
+    if not ve_costos(current_user):   # misma frontera HQ que read_sales
+        docs = docs.where(SalesDocument.branch_id == current_user.branch_id)
+    vendidas = _select(SalesLineItem.variant_id).where(SalesLineItem.document_id.in_(docs))
+    patron = f"%{q.strip()}%"
+    filas = (
+        db.query(Product, ProductVariant)
+        .join(ProductVariant, ProductVariant.product_id == Product.id)
+        .filter(
+            Product.organization_id == org_id,
+            ProductVariant.id.in_(vendidas),
+            or_(
+                Product.name.ilike(patron),
+                Product.model.ilike(patron),
+                ProductVariant.sku.ilike(patron),
+                ProductVariant.barcode.ilike(patron),
+                Product.brand_id.in_(
+                    _select(Brand.id).where(Brand.organization_id == org_id, Brand.name.ilike(patron))
+                ),
+            ),
+        )
+        .order_by(Product.name, ProductVariant.created_at, ProductVariant.id)
+        .limit(200)
+        .all()
+    )
+    por_producto: Dict[str, Dict[str, Any]] = {}
+    for p, v in filas:
+        marca = p.brand.name if (p.brand_id and p.brand) else None
+        item = por_producto.get(p.id)
+        if item is None:
+            if len(por_producto) >= 20:
+                continue
+            item = por_producto[p.id] = {
+                "id": p.id, "name": p.name, "sale_name": sale_name(marca, p.name or "", p.model),
+                "sku": v.sku, "is_active": bool(p.is_active), "variants": [],
+            }
+        item["variants"].append({
+            "id": v.id, "sku": v.sku, "color": v.color, "size": v.size, "variant_name": v.variant_name,
+            "sale_name": variant_sale_name(marca, p.name or "", p.model, v.color, v.size, v.variant_name),
+            "retirada": v.deleted_at is not None,
+        })
+    return list(por_producto.values())
+
+
 @router.post("", response_model=Dict[str, Any], include_in_schema=False)
 @router.post("/", response_model=Dict[str, Any])
 def create_sale(

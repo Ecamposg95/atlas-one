@@ -1,6 +1,6 @@
 import type { Brand } from '../../types/products'
 import { GENEROS } from './ProductCommercialSection'
-import { AVANZADOS_VACIOS, hayAvanzados, hoyLocal, type FiltrosAvanzados } from './filtrosAvanzadosProductos'
+import { AVANZADOS_VACIOS, SIN_TALLA, hayAvanzados, hoyLocal, type FiltrosAvanzados } from './filtrosAvanzadosProductos'
 
 /**
  * Panel plegable «Más filtros» de Productos (`/products`). Se pinta debajo de la
@@ -28,7 +28,7 @@ const ETIQUETA = 'block text-[10px] font-bold uppercase tracking-wider text-dax-
 
 /** La opción elegida se queda en la lista aunque las facetas aún no lleguen o ya no la traigan. */
 function conElegida(opciones: string[], elegida: string): string[] {
-  return elegida && !opciones.includes(elegida) ? [elegida, ...opciones] : opciones
+  return elegida && elegida !== SIN_TALLA && !opciones.includes(elegida) ? [elegida, ...opciones] : opciones
 }
 
 export function FiltrosAvanzadosProductos({
@@ -55,6 +55,8 @@ export function FiltrosAvanzadosProductos({
             value={valor.size} disabled={cargandoOpciones && !valor.size}
             onChange={(e) => set('size', e.target.value)}>
             <option value="">{cargandoOpciones ? 'Cargando…' : 'Todas'}</option>
+            {/* Solo donde el catálogo usa tallas: sin ellas, todo es «sin talla». */}
+            {(tallas.length > 0 || valor.size === SIN_TALLA) && <option value={SIN_TALLA}>Sin talla</option>}
             {conElegida(tallas, valor.size).map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </div>

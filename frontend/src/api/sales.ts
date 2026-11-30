@@ -66,7 +66,29 @@ export interface ParkedTicket {
   expires_at: string | null
 }
 
+/** Producto que aparece en algún ticket (`GET /sales/productos-vendidos`). */
+export interface ProductoVendido {
+  id: string
+  name: string
+  sale_name: string
+  sku: string
+  /** false = hoy está inactivo; igual se puede filtrar por sus ventas. */
+  is_active: boolean
+  variants: {
+    id: string; sku: string; color: string | null; size: string | null; variant_name: string | null
+    sale_name: string
+    /** La talla se retiró del catálogo, pero sus ventas siguen ahí. */
+    retirada: boolean
+  }[]
+}
+
 export const salesApi = {
+  /** Buscador del filtro «Producto» de Ventas: incluye inactivos y tallas retiradas. */
+  productosVendidos: async (q: string): Promise<ProductoVendido[]> => {
+    const { data } = await client.get<ProductoVendido[]>('/sales/productos-vendidos', { params: { q } })
+    return Array.isArray(data) ? data : []
+  },
+
   getStats: async (params: { start_date: string; end_date: string; branch_id?: number }): Promise<SalesStats> => {
     const { data } = await client.get<SalesStats>('/sales/stats', { params })
     return data ?? { total_sales: 0, total_transactions: 0, average_ticket: 0, payment_methods: {}, refund_count: 0, refund_total: 0, peak_hour: null }

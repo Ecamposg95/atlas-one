@@ -7,6 +7,10 @@
  * Funciones puras, sin React ni red (`filtrosAvanzadosProductos.test.ts`).
  */
 
+/** Valor de `size` que pide productos con alguna variante SIN talla
+ * (`SIN_TALLA` de app/modules/products/filtros_avanzados.py). */
+export const SIN_TALLA = '__sin_talla__'
+
 export interface FiltrosAvanzados {
   /** HOMBRE | MUJER | UNISEX | NINO; vacío = todos. */
   gender: string

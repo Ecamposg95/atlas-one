@@ -6,10 +6,9 @@ import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-li
 
 const { list, getStats, getBranches, telefono } = vi.hoisted(() => ({ list: vi.fn(), getStats: vi.fn(), getBranches: vi.fn(), telefono: { valor: false } }))
 vi.mock('../../../hooks/useIsMobile', () => ({ useEsTelefono: () => telefono.valor }))
-vi.mock('../../../api/sales', () => ({ salesApi: { list, getStats } }))
+vi.mock('../../../api/sales', () => ({ salesApi: { list, getStats, productosVendidos } }))
 vi.mock('../../../api/organization', () => ({ organizationApi: { getBranches } }))
-const { posSearch } = vi.hoisted(() => ({ posSearch: vi.fn() }))
-vi.mock('../../../api/products', () => ({ productsApi: { posSearch } }))
+const { productosVendidos } = vi.hoisted(() => ({ productosVendidos: vi.fn() }))
 vi.mock('../../../api/printer', () => ({ printerApi: { getTicketBase64: vi.fn(), printViaAgent: vi.fn() } }))
 vi.mock('../../../store/posStore', () => ({
   usePOSStore: (sel: (s: { printerName: string | null }) => unknown) => sel({ printerName: null }),
@@ -323,14 +322,14 @@ describe('Ventas pasadas (cajera con plazo de la tienda)', () => {
 
 describe('Filtro por producto vendido', () => {
   const BLUSA = {
-    id: 'prod-1', sku: 'BLU', name: 'Blusa', sale_name: 'Blusa lino',
-    variants: [{ id: 'var-ch', product_id: 'prod-1', sku: 'BLU-CH', size: 'CH', price: 250, cost: 0 },
-               { id: 'var-m', product_id: 'prod-1', sku: 'BLU-M', size: 'M', price: 250, cost: 0 }],
+    id: 'prod-1', sku: 'BLU', name: 'Blusa', sale_name: 'Blusa lino', is_active: true,
+    variants: [{ id: 'var-ch', sku: 'BLU-CH', color: null, size: 'CH', variant_name: 'CH', sale_name: 'Blusa lino CH', retirada: false },
+               { id: 'var-m', sku: 'BLU-M', color: null, size: 'M', variant_name: 'M', sale_name: 'Blusa lino M', retirada: false }],
   }
 
   it('la gerente elige un producto: manda product_id con sus fechas y ve lo vendido de él', async () => {
     usuario('GERENTE', 1)
-    posSearch.mockReset().mockResolvedValue([BLUSA])
+    productosVendidos.mockReset().mockResolvedValue([BLUSA])
     pintar()
     await screen.findByText('A-0041')
     list.mockResolvedValue({ items: [VENTA], total: 1, page: 0, pages: 1, resumen_producto: { piezas: 3, piezas_devueltas: 1, importe: 750, tickets: 2 } })
@@ -351,9 +350,25 @@ describe('Filtro por producto vendido', () => {
     expect(screen.queryByTestId('resumen-producto')).toBeNull()
   })
 
+  it('encuentra productos inactivos y tallas retiradas (busca en lo vendido)', async () => {
+    usuario('ADMINISTRADOR')
+    productosVendidos.mockReset().mockResolvedValue([{
+      ...BLUSA, is_active: false,
+      variants: [BLUSA.variants[0], { ...BLUSA.variants[1], retirada: true }],
+    }])
+    pintar()
+    await screen.findByText('A-0041')
+    fireEvent.click(screen.getByRole('button', { name: /Producto/ }))
+    fireEvent.change(await screen.findByLabelText('Buscar producto'), { target: { value: 'blusa' } })
+    expect(await screen.findByText('(inactivo)')).toBeTruthy()
+    await waitFor(() => expect(productosVendidos).toHaveBeenLastCalledWith('blusa'))
+    fireEvent.click(screen.getByRole('button', { name: 'M (retirada)' }))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ product_id: 'prod-1', variant_id: 'var-m' })))
+  })
+
   it('una talla sola manda también variant_id', async () => {
     usuario('ADMINISTRADOR')
-    posSearch.mockReset().mockResolvedValue([BLUSA])
+    productosVendidos.mockReset().mockResolvedValue([BLUSA])
     pintar()
     await screen.findByText('A-0041')
     fireEvent.click(screen.getByRole('button', { name: /Producto/ }))

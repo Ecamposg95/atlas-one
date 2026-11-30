@@ -1,9 +1,8 @@
 // frontend/src/pages/sales/FiltroProducto.tsx
 import { useEffect, useState } from 'react'
-import { productsApi } from '../../api/products'
+import { salesApi, type ProductoVendido } from '../../api/sales'
 import { Modal } from '../../components/ui/Modal'
 import { Spinner } from '../../components/ui/Spinner'
-import type { Product, ProductVariant } from '../../types/products'
 
 /** Producto (o una talla/color) por el que se filtran las ventas. */
 export interface ProductoFiltrado {
@@ -12,11 +11,11 @@ export interface ProductoFiltrado {
   nombre: string
 }
 
-const nombreVariante = (v: ProductVariant) => [v.color, v.size].filter(Boolean).join(' / ') || v.variant_name || v.sku
+const nombreVariante = (v: ProductoVendido['variants'][number]) => [v.color, v.size].filter(Boolean).join(' / ') || v.variant_name || v.sku
 
 /**
  * Botón «Producto» de la barra de filtros de Ventas. Sin elegir, abre un
- * buscador (nombre, marca o SKU); con un producto elegido muestra su nombre y
+ * buscador (nombre, marca o SKU) sobre lo que se ha vendido, activo o no; con un producto elegido muestra su nombre y
  * una ✕ para quitarlo. Se puede elegir el producto completo (todas sus tallas)
  * o una sola variante.
  */
@@ -58,7 +57,7 @@ function BuscadorProducto({ open, onClose, onElegir }: {
   onElegir: (p: ProductoFiltrado) => void
 }) {
   const [q, setQ] = useState('')
-  const [resultados, setResultados] = useState<Product[]>([])
+  const [resultados, setResultados] = useState<ProductoVendido[]>([])
   const [buscando, setBuscando] = useState(false)
 
   useEffect(() => { if (!open) { setQ(''); setResultados([]) } }, [open])
@@ -68,7 +67,9 @@ function BuscadorProducto({ open, onClose, onElegir }: {
     if (texto.length < 2) { setResultados([]); return }
     const t = window.setTimeout(async () => {
       setBuscando(true)
-      try { setResultados(await productsApi.posSearch(texto, 'name_asc')) } catch { setResultados([]) } finally { setBuscando(false) }
+      // Busca en lo vendido, no en el catálogo del POS: así salen también los
+      // productos inactivos y las tallas retiradas, que tienen ventas viejas.
+      try { setResultados(await salesApi.productosVendidos(texto)) } catch { setResultados([]) } finally { setBuscando(false) }
     }, 300)
     return () => window.clearTimeout(t)
   }, [q])
@@ -101,6 +102,7 @@ function BuscadorProducto({ open, onClose, onElegir }: {
               >
                 {nombre}
                 <span className="ml-2 font-mono text-[11px] font-normal text-dax-muted">{p.sku}</span>
+                {!p.is_active && <span className="ml-2 text-[11px] font-normal text-dax-muted">(inactivo)</span>}
               </button>
               {variantes.length > 1 && (
                 <div className="mt-1 flex flex-wrap gap-1">
@@ -114,7 +116,7 @@ function BuscadorProducto({ open, onClose, onElegir }: {
                       className="dax-btn-secondary text-xs"
                       onClick={() => onElegir({ productId: p.id, variantId: v.id, nombre: `${nombre} · ${nombreVariante(v)}` })}
                     >
-                      {nombreVariante(v)}
+                      {nombreVariante(v)}{v.retirada ? ' (retirada)' : ''}
                     </button>
                   ))}
                 </div>

@@ -24,6 +24,12 @@ from app.models import Product, ProductVariant, StockOnHand
 from app.modules.products.sale_name import normalizar_genero
 
 
+# Valor especial de `size`: el producto tiene alguna variante viva SIN talla
+# (NULL o en blanco). Sirve para encontrar lo que se dio de alta sin talla en
+# una boutique. Lo comparte el frontend (`SIN_TALLA` de filtrosAvanzadosProductos.ts).
+SIN_TALLA = "__sin_talla__"
+
+
 def _texto(valor: Optional[str]) -> str:
     return (valor or "").strip()
 
@@ -63,7 +69,8 @@ def aplicar_filtros_avanzados(
     - `size` / `color`: el producto tiene AL MENOS una variante viva con esa
       talla / ese color (sin distinguir mayúsculas ni espacios de los bordes).
       Con los dos puestos, la MISMA variante debe cumplir ambos: "M negra" no
-      es "una M blanca y una G negra".
+      es "una M blanca y una G negra". `size=__sin_talla__` (`SIN_TALLA`) pide
+      una variante viva sin talla.
     - `only_with_stock`: la suma de existencias de sus variantes vivas en el
       alcance es > 0. Alcance = `stock_branch_id` (la sucursal cuya existencia
       pinta la lista); sin sucursal, la organización entera.
@@ -84,7 +91,9 @@ def aplicar_filtros_avanzados(
             v.organization_id == org_id,
             v.deleted_at.is_(None),
         ]
-        if talla:
+        if talla == SIN_TALLA:
+            condiciones.append(or_(v.size.is_(None), func.trim(v.size) == ""))
+        elif talla:
             condiciones.append(func.lower(func.trim(v.size)) == talla)
         if tono:
             condiciones.append(func.lower(func.trim(v.color)) == tono)

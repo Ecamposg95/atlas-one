@@ -73,3 +73,42 @@ def test_la_caja_filtra_sin_importes(client, db, org, branch_a, cajero_a, auth_c
     r = client.get(f"/api/sales/?product_id={pa.id}", headers=auth_cajero_a)
     assert _ids(r) == {con_a.id}
     assert "resumen_producto" not in r.json()
+
+
+# ── Buscador del filtro: GET /api/sales/productos-vendidos (2026-11-29) ──────
+
+def test_buscador_encuentra_inactivos_y_tallas_retiradas(client, db, org, branch_a, cajero_a, auth_admin, products_setup):
+    from datetime import datetime, timezone
+    _pos(db, org)
+    pa, va = products_setup["product_a"]
+    _venta(db, org, branch_a, cajero_a, va, "100")
+    pa.is_active = False
+    va.deleted_at = datetime.now(timezone.utc)
+    db.commit()
+
+    r = client.get("/api/sales/productos-vendidos", params={"q": "Producto"}, headers=auth_admin)
+    assert r.status_code == 200, r.text
+    hallados = {p["id"]: p for p in r.json()}
+    # Solo lo vendido: B y Ambos existen pero no tienen tickets.
+    assert set(hallados) == {pa.id}
+    assert hallados[pa.id]["is_active"] is False
+    assert hallados[pa.id]["variants"] == [
+        {"id": va.id, "sku": "SKU-A", "color": None, "size": None, "variant_name": va.variant_name,
+         "sale_name": hallados[pa.id]["variants"][0]["sale_name"], "retirada": True},
+    ]
+    assert client.get("/api/sales/productos-vendidos", params={"q": "SKU-A"}, headers=auth_admin).json()[0]["id"] == pa.id
+
+
+def test_buscador_de_la_caja_solo_ve_lo_vendido_en_su_sucursal(client, db, org, branch_a, branch_b, cajero_a,
+                                                                auth_cajero_a, auth_admin, products_setup):
+    _pos(db, org)
+    _, va = products_setup["product_a"]
+    pb, vb = products_setup["product_b"]
+    _venta(db, org, branch_a, cajero_a, va, "100")
+    _venta(db, org, branch_b, cajero_a, vb, "200")
+    caja = {p["id"] for p in client.get("/api/sales/productos-vendidos", params={"q": "Producto"},
+                                         headers=auth_cajero_a).json()}
+    assert pb.id not in caja and len(caja) == 1
+    oficina = {p["id"] for p in client.get("/api/sales/productos-vendidos", params={"q": "Producto"},
+                                            headers=auth_admin).json()}
+    assert pb.id in oficina and len(oficina) == 2

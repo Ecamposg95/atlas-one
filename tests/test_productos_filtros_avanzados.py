@@ -119,6 +119,16 @@ def test_talla(client, auth_oficina, catalogo):
     assert _nombres(client, auth_oficina, size="XXL") == []
 
 
+def test_sin_talla(client, db, org, auth_oficina, catalogo):
+    # El cinturón no tiene talla; una talla en blanco cuenta igual.
+    assert _nombres(client, auth_oficina, size="__sin_talla__") == ["Cinturón"]
+    _producto(db, org, "Gorra", "UNISEX", [("GO-1", "  ", "Negro", {}, None)])
+    db.commit()
+    assert _nombres(client, auth_oficina, size="__sin_talla__") == ["Cinturón", "Gorra"]
+    # Combinado con color: la MISMA variante sin talla y de ese color.
+    assert _nombres(client, auth_oficina, size="__sin_talla__", color="café") == ["Cinturón"]
+
+
 def test_color_sin_distinguir_mayusculas_ni_espacios(client, auth_oficina, catalogo):
     assert _nombres(client, auth_oficina, color="blanco") == ["Blusa", "Camisa"]
     assert _nombres(client, auth_oficina, color=" CAFÉ ") == ["Cinturón"]
