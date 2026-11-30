@@ -131,6 +131,12 @@ def test_lista_y_cancelacion_de_vales_por_rol(client, db, org, branch_a, cajero_
     vale = _devolver(client, auth_cajero_a, v, _v(products_setup), "VALE").json()["vale"]
     assert client.get("/api/vales/", headers=auth_cajero_a).status_code == 403
     assert client.get("/api/vales/", headers=auth_admin).json()["total"] == 1
+    # Lista blanca: el portal del cliente y soporte tampoco ven la lista.
+    from app.models.users import Role
+    from tests.conftest import _auth_header, _make_user
+    for i, rol in enumerate((Role.CLIENTE, Role.SOPORTE_OPERATIVO)):
+        otro = _auth_header(_make_user(db, org, branch_a, f"lista_vales_{i}", rol))
+        assert client.get("/api/vales/", headers=otro).status_code == 403, rol
     assert client.post(f"/api/vales/{vale['id']}/cancelar", headers=auth_cajero_a).status_code == 403
     c = client.post(f"/api/vales/{vale['id']}/cancelar", headers=auth_admin)
     assert c.status_code == 200 and c.json()["status"] == "CANCELADO" and Decimal(str(c.json()["balance"])) == 0

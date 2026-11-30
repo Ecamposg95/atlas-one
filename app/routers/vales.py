@@ -16,9 +16,20 @@ from app.models.organization import Branch
 from app.models.users import User
 from app.models.vales import StoreVoucher, StoreVoucherMovement
 from app.services import vales as svc
-from app.services.ventas_cajero import es_cajero
 
 router = APIRouter()
+
+ROLES_LISTA = frozenset({"ADMINISTRADOR", "DUEÑO", "GERENTE"})
+
+
+def _rol(user: User) -> str:
+    r = getattr(user, "role", None)
+    return str(getattr(r, "value", r))
+
+
+def _es_superadmin(user: User) -> bool:
+    p = getattr(user, "platform_role", None)
+    return str(getattr(p, "value", p)) == "SUPERADMIN"
 
 
 @router.get("/")
@@ -40,7 +51,9 @@ def listar_vales(
     es de toda la organización; `branch_id` solo filtra por quién lo emitió."""
     from app.services import metricas_ventas as mv
 
-    if es_cajero(current_user):
+    # Lista blanca (no lista negra): con solo frenar a la caja, el portal del
+    # cliente (CLIENTE) y soporte veían los vales de toda la organización.
+    if not (_rol(current_user) in ROLES_LISTA or _es_superadmin(current_user)):
         raise HTTPException(status_code=403, detail="La lista de vales es de la gerencia. Consulta el vale por su código.")
     q_ = db.query(StoreVoucher).filter(StoreVoucher.organization_id == org_id)
     if estado:
