@@ -44,4 +44,26 @@ describe('TicketWhatsappModal', () => {
     render(<TicketWhatsappModal saleId={null} onClose={() => {}} />)
     expect(screen.queryByText(/WhatsApp de la clienta/)).toBeNull()
   })
+
+  it('sin WhatsApp: el mismo texto sale por la hoja de compartir del dispositivo', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+    try {
+      render(<TicketWhatsappModal saleId="s1" venta={venta as never} onClose={() => {}} />)
+      fireEvent.click(screen.getByRole('button', { name: /Compartir por otra app/ }))
+      await waitFor(() => expect(share).toHaveBeenCalled())
+      expect(share.mock.calls[0][0].text).toContain('Ticket A-0007')
+    } finally {
+      delete (navigator as { share?: unknown }).share
+    }
+  })
+
+  it('sin hoja de compartir: copia el ticket', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    render(<TicketWhatsappModal saleId="s1" venta={venta as never} onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /Copiar el ticket/ }))
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    expect(writeText.mock.calls[0][0]).toContain('Ticket A-0007')
+  })
 })

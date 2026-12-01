@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Modal } from '../../ui/Modal'
 import { salesApi } from '../../../api/sales'
 import { useAuthStore } from '../../../store/authStore'
+import { toast } from '../../../store/toastStore'
 import type { SalesDocument } from '../../../types/sales'
 import { saleLabel } from '../../../types/sales'
 import { enlaceWhatsapp, textoTicketWhatsapp } from '../../../utils/ticketWhatsapp'
@@ -39,6 +40,22 @@ export function TicketWhatsappModal({ saleId, venta: dada, onClose }: Props) {
   const texto = useMemo(() => (venta ? textoTicketWhatsapp(venta, negocio) : ''), [venta, negocio])
   const enlace = enlaceWhatsapp(texto, telefono)
   const numeroMalo = !enlace.ok && telefono.trim().length > 0
+
+  // Sin WhatsApp en el dispositivo `wa.me` solo ofrece descargarlo: el mismo
+  // texto puede salir por cualquier otra app (SMS, correo) o copiarse.
+  const puedeCompartir = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+  const otraVia = async () => {
+    if (puedeCompartir) {
+      try { await navigator.share({ text: texto }) } catch { /* canceló: no es error */ }
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(texto)
+      toast.success('Ticket copiado')
+    } catch {
+      toast.error('No se pudo copiar el ticket')
+    }
+  }
 
   return (
     <Modal
@@ -82,6 +99,12 @@ export function TicketWhatsappModal({ saleId, venta: dada, onClose }: Props) {
       <div className="mt-3 rounded-xl p-3 text-xs font-mono whitespace-pre-wrap max-h-64 overflow-y-auto bg-dax-elevated text-dax-text">
         {error ?? (venta ? texto : 'Cargando ticket…')}
       </div>
+      {venta && (
+        <button type="button" onClick={otraVia} className="dax-btn-ghost text-xs mt-2 min-h-[44px]">
+          <i className={`fa-solid ${puedeCompartir ? 'fa-share-nodes' : 'fa-copy'}`} aria-hidden="true" />
+          {puedeCompartir ? ' ¿Sin WhatsApp? Compartir por otra app' : ' ¿Sin WhatsApp? Copiar el ticket'}
+        </button>
+      )}
     </Modal>
   )
 }
