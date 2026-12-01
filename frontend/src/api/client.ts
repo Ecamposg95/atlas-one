@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { getDeviceId, getDeviceFingerprint } from '../utils/device'
+import { leerAnchoPapelDispositivo } from '../utils/impresionAndroid'
 import { toast } from '../store/toastStore'
 
 const client = axios.create({
@@ -22,6 +23,9 @@ client.interceptors.request.use((config) => {
   }
   config.headers['X-Device-ID'] = getDeviceId()
   config.headers['X-Device-Fingerprint'] = getDeviceFingerprint()
+  // Ancho de papel propio de este dispositivo (tablet con impresora portátil).
+  const anchoPapel = leerAnchoPapelDispositivo()
+  if (anchoPapel) config.headers['X-Paper-Width'] = String(anchoPapel)
   return config
 })
 

@@ -29,6 +29,8 @@ import { useAuthStore } from '../../store/authStore'
 import type { Branch } from '../../types/auth'
 import { elegirSucursalParaImpresora } from '../../utils/sucursalParaImpresora'
 import { guardarCajonAlCobrar, impresoraEfectiva } from '../../utils/cajon'
+import { esAndroid } from '../../utils/impresionAndroid'
+import { ImpresoraAndroidCard } from '../../components/pos/ImpresoraAndroidCard'
 import { useEsTelefono } from '../../hooks/useIsMobile'
 import { usePOSStore } from '../../store/posStore'
 import { DaxCard } from '../../components/ui/DaxCard'
@@ -93,6 +95,8 @@ export function PrinterSettings({ incrustada = false }: { incrustada?: boolean }
   // La cajera nunca llega aquí (utils/vistaDeConfiguracion); el gerente instala como el dueño.
   const puedeInstalar = esAdmin || user?.role === 'GERENTE'
   const esTelefono = useEsTelefono()
+  // En Android no hay agente local: la impresora va por la app puente.
+  const enAndroid = esAndroid()
   const setPrinterName = usePOSStore(s => s.setPrinterName)
   const impresoraLocal = usePOSStore(s => s.printerName)
   const detectedOS = detectOS()
@@ -405,7 +409,7 @@ export function PrinterSettings({ incrustada = false }: { incrustada?: boolean }
       )}
 
       {/* Agente local — estado + diagnóstico */}
-      {seccion !== 'ticket' && !esTelefono && <AgentDiagnosticsPanel />}
+      {seccion !== 'ticket' && !esTelefono && !enAndroid && <AgentDiagnosticsPanel />}
 
       <PrinterInstallWizard
         open={wizardOpen}
@@ -490,6 +494,8 @@ export function PrinterSettings({ incrustada = false }: { incrustada?: boolean }
         ))}
       </div>
 
+      {seccion === 'impresoras' && enAndroid && <ImpresoraAndroidCard />}
+
       {seccion === 'impresoras' && <>
       {/* OS / Mode Tabs */}
       <div className="flex flex-wrap gap-1 p-1 rounded-xl w-fit" style={{ background: 'var(--dax-elevated)' }}>
@@ -523,7 +529,7 @@ export function PrinterSettings({ incrustada = false }: { incrustada?: boolean }
       </div>
 
       {/* Banner: agente offline — acepta el certificado */}
-      {!esTelefono && !agentOnline && tab !== 'bluetooth' && (
+      {!esTelefono && !enAndroid && !agentOnline && tab !== 'bluetooth' && (
         <a
           href={AGENT_BASE + '/health'}
           target="_blank"
