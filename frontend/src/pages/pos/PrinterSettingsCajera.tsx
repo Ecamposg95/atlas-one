@@ -3,12 +3,14 @@ import client from '../../api/client'
 import { AGENT_BASE, detectOS, printerApi } from '../../api/printer'
 import { AgentDiagnosticsPanel } from '../../components/pos/AgentDiagnosticsPanel'
 import { CajonCard } from '../../components/pos/CajonCard'
+import { ImpresoraAndroidCard } from '../../components/pos/ImpresoraAndroidCard'
 import { DaxCard } from '../../components/ui/DaxCard'
 import { useEsTelefono } from '../../hooks/useIsMobile'
 import { useAuthStore } from '../../store/authStore'
 import { usePOSStore } from '../../store/posStore'
 import { toast } from '../../store/toastStore'
 import { guardarCajonAlCobrar } from '../../utils/cajon'
+import { esAndroid } from '../../utils/impresionAndroid'
 
 /**
  * Configuración — vista de la cajera.
@@ -32,6 +34,9 @@ export function PrinterSettingsCajera() {
   const [abreAlCobrar, setAbreAlCobrar] = useState<boolean | null>(null)
   const esTelefono = useEsTelefono()
   const so = detectOS()
+  const enAndroid = esAndroid()
+  // Ni el teléfono ni la tablet Android tienen agente local.
+  const sinAgente = esTelefono || enAndroid
   const [testing, setTesting] = useState(false)
 
   const cargar = useCallback(async () => {
@@ -79,7 +84,7 @@ export function PrinterSettingsCajera() {
           <h1 className="text-2xl font-black" style={{ color: 'var(--dax-text)' }}>Configuración</h1>
           {branch && <span className="text-xs text-slate-400">{branch.name}</span>}
         </div>
-        {!esTelefono && <div className="flex gap-2">
+        {!sinAgente && <div className="flex gap-2">
           <button onClick={cargar} className="dax-btn-secondary text-xs" title="Volver a buscar impresoras">
             <i className="fa-solid fa-rotate" /> Actualizar
           </button>
@@ -90,7 +95,11 @@ export function PrinterSettingsCajera() {
         </div>}
       </div>
 
-      {esTelefono ? (
+      {/* En Android no hay agente: la impresora Bluetooth va por la app puente,
+          también en teléfono. */}
+      {enAndroid && <ImpresoraAndroidCard />}
+
+      {enAndroid ? null : esTelefono ? (
         <DaxCard>
           <div className="p-4 space-y-2">
             <h2 className="text-sm font-black" style={{ color: 'var(--dax-text)' }}>
@@ -103,7 +112,7 @@ export function PrinterSettingsCajera() {
         </DaxCard>
       ) : <AgentDiagnosticsPanel />}
 
-      {!esTelefono && agentOnline === false && (
+      {!sinAgente && agentOnline === false && (
         <>
         <a href={AGENT_BASE + '/health'} target="_blank" rel="noreferrer"
            className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold"
@@ -122,7 +131,7 @@ export function PrinterSettingsCajera() {
         </>
       )}
 
-      {!esTelefono && <DaxCard>
+      {!sinAgente && <DaxCard>
         <div className="p-4 space-y-3">
           <h2 className="text-sm font-black" style={{ color: 'var(--dax-text)' }}>Mi impresora</h2>
           <p className="text-xs text-slate-400">
@@ -149,9 +158,9 @@ export function PrinterSettingsCajera() {
         </div>
       </DaxCard>}
 
-      {!esTelefono && <CajonCard impresora={printerName} agenteEnLinea={agentOnline} abreAlCobrar={abreAlCobrar} />}
+      {!sinAgente && <CajonCard impresora={printerName} agenteEnLinea={agentOnline} abreAlCobrar={abreAlCobrar} />}
 
-      {!esTelefono && <DaxCard>
+      {!sinAgente && <DaxCard>
         <div className="p-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-black" style={{ color: 'var(--dax-text)' }}>Papel</h2>

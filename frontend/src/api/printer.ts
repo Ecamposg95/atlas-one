@@ -1,4 +1,5 @@
 import client from './client'
+import { esImpresoraAndroid, imprimirPorRawbt } from '../utils/impresionAndroid'
 
 export interface PrinterSettings {
   printer_name: string | null
@@ -337,8 +338,15 @@ export const printerApi = {
     return data.content_base64 ?? data.base64 ?? ''
   },
 
-  /** Enviar base64 al agente local para imprimir */
+  /**
+   * Enviar base64 a la impresora. En PC va al agente local; si la impresora
+   * elegida es la de Android, se entrega a la app puente (no hay agente ahí).
+   */
   printViaAgent: async (printerName: string, base64: string): Promise<void> => {
+    if (esImpresoraAndroid(printerName)) {
+      imprimirPorRawbt(base64)
+      return
+    }
     const res = await agentFetch('/print', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -353,6 +361,8 @@ export const printerApi = {
 
   /** Abrir el cajón de dinero sin imprimir. Usa el mismo canal que /print. */
   openDrawerViaAgent: async (printerName: string): Promise<void> => {
+    // La impresora portátil de la tablet no tiene cajón: no hay nada que abrir.
+    if (esImpresoraAndroid(printerName)) return
     const res = await agentFetch('/drawer/open', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

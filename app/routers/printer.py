@@ -211,12 +211,19 @@ def _autorizar_impresion(
     return supervisor
 
 
+def _ancho_del_dispositivo(request: Optional[Request]) -> Optional[int]:
+    """Ancho de papel que pide el dispositivo (`X-Paper-Width`); None si no pide o no es 58/80."""
+    crudo = request.headers.get("X-Paper-Width") if request is not None else None
+    return int(crudo) if crudo in ("58", "80") else None
+
+
 def _resolve_printer(
     current_user: User,
     organization,
     *,
     override_printer_name: Optional[str] = None,
     override_width: Optional[int] = None,
+    request: Optional[Request] = None,
 ) -> Tuple[PosPrinter, Optional[str]]:
     """Resolve printer config para construir bytes ESC/POS.
 
@@ -227,6 +234,11 @@ def _resolve_printer(
 
     Los overrides permiten que "Probar impresora" refleje la selección que el
     cajero tiene en pantalla aunque todavía no la haya guardado en la sucursal.
+
+    El ancho de papel es del dispositivo que imprime antes que de la sucursal:
+    una tablet con impresora portátil de 58 mm convive con la PC de 80 mm de la
+    misma tienda. El navegador lo manda en la cabecera `X-Paper-Width` (solo
+    cuando ese dispositivo eligió un ancho propio); sin ella manda la sucursal.
 
     Returns (PosPrinter instance, raw target name preserved for response only).
     """
@@ -240,6 +252,8 @@ def _resolve_printer(
     p_name = target or "POS-80"
     if override_width in (58, 80):
         width = override_width
+    elif _ancho_del_dispositivo(request):
+        width = _ancho_del_dispositivo(request)
     else:
         branch_width = getattr(current_user.branch, 'paper_width_mm', None) if current_user.branch else None
         width = branch_width if branch_width in (58, 80) else (58 if "58" in p_name else 80)
@@ -299,6 +313,7 @@ def test_print_endpoint(
         organization,
         override_printer_name=payload.printer_name if payload else None,
         override_width=payload.paper_width_mm if payload else None,
+        request=request,
     )
     try:
         raw_bytes = printer.build_test_ticket_bytes(organization, branch=current_user.branch)
@@ -382,7 +397,7 @@ def print_ticket_endpoint(
 
     from app.models.organization import Organization
     organization = db.query(Organization).filter(Organization.id == org_id).first()
-    printer, target_printer_name = _resolve_printer(current_user, organization)
+    printer, target_printer_name = _resolve_printer(current_user, organization, request=request)
 
     try:
         payments_detail = [{"method": p.method, "amount": float(p.amount), "reference": p.reference or ""} for p in sale.payments]
@@ -447,7 +462,7 @@ def reprint_ticket_endpoint(
 
     from app.models.organization import Organization
     organization = db.query(Organization).filter(Organization.id == org_id).first()
-    printer, target_printer_name = _resolve_printer(current_user, organization)
+    printer, target_printer_name = _resolve_printer(current_user, organization, request=request)
 
     total_paid = sum(float(p.amount) for p in sale.payments)
     change = _cambio_del_ticket(sale, total_paid)
@@ -504,7 +519,7 @@ def reprint_refunded_endpoint(
 
     from app.models.organization import Organization
     organization = db.query(Organization).filter(Organization.id == org_id).first()
-    printer, target_printer_name = _resolve_printer(current_user, organization)
+    printer, target_printer_name = _resolve_printer(current_user, organization, request=request)
 
     try:
         raw_bytes = printer.build_reissued_ticket_bytes(
@@ -557,7 +572,7 @@ def print_abono_endpoint(
     detalle = detalle_del_abono(db, org_id=org_id, pago=pago)
     from app.models.organization import Organization
     organization = db.query(Organization).filter(Organization.id == org_id).first()
-    printer, target_printer_name = _resolve_printer(current_user, organization)
+    printer, target_printer_name = _resolve_printer(current_user, organization, request=request)
     from app.models.cash import CashSession
     cobro_por = db.query(User).filter(User.id == pago.created_by_id).first() if pago.created_by_id else None
     caja = db.query(CashSession).filter(CashSession.id == pago.cash_session_id).first() if pago.cash_session_id else None
@@ -616,7 +631,7 @@ def print_return_endpoint(
 
     from app.models.organization import Organization
     organization = db.query(Organization).filter(Organization.id == org_id).first()
-    printer, target_printer_name = _resolve_printer(current_user, organization)
+    printer, target_printer_name = _resolve_printer(current_user, organization, request=request)
 
     # La descripción congelada del ticket, no el nombre vivo del producto.
     descripciones = {}
@@ -717,7 +732,7 @@ def print_cash_cut_endpoint(
 
     from app.models.organization import Organization
     organization = db.query(Organization).filter(Organization.id == org_id).first()
-    printer, target_printer_name = _resolve_printer(current_user, organization)
+    printer, target_printer_name = _resolve_printer(current_user, organization, request=request)
 
     try:
         raw_bytes = printer.build_cash_cut_bytes(
