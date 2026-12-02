@@ -118,6 +118,12 @@ class Branch(Base, TenantMixin):
     paper_width_mm = Column(Integer, nullable=True, default=80)
     open_drawer_on_print = Column(Boolean, default=True, nullable=False)
 
+    # Precio libre en caja: con esto encendido, el cobro respeta el precio que
+    # la caja puso en el carrito aunque el producto tenga precio fijo de
+    # sucursal (`product_branch_status.price_override`). Para tiendas cuyos
+    # precios todavía no están bien cargados. Apagado = el precio fijo manda.
+    precio_libre_pos = Column(Boolean, default=False, nullable=False, server_default="false")
+
     # Primer folio que emite esta sucursal (todas las series). Sirve para que
     # una tienda que llega de otro sistema siga su numeracion en vez de
     # volver al 1 (Coqueta: rmazh llego al 1463, aqui arranca en 1464).

@@ -787,6 +787,14 @@ def create_sale(
     ).all()
     pbs_by_variant = {p.variant_id: p for p in _pbs_rows}
 
+    # Precio libre en caja (`branches.precio_libre_pos`): la sucursal decidio
+    # que el precio del carrito manda aunque el producto tenga precio fijo.
+    # Se lee una vez; apagado (lo normal) el precio fijo sigue ignorando al
+    # cliente, como siempre.
+    _precio_libre = bool(db.query(Branch.precio_libre_pos).filter(
+        Branch.id == current_user.branch_id, Branch.organization_id == org_id,
+    ).scalar())
+
     for item in sale_in.items:
         # Resolver desde mapas pre-cargados (sin queries dentro del loop).
         variant_id_attr = getattr(item, "variant_id", None)
@@ -815,7 +823,15 @@ def create_sale(
         branch_status = pbs_by_variant.get(variant.id)
         branch_price_override = branch_status.price_override if branch_status else None
 
-        if branch_price_override is not None:
+        precio_fijo_cedido = (
+            branch_price_override is not None and _precio_libre
+            and item.unit_price is not None and item.unit_price > 0
+        )
+        if precio_fijo_cedido:
+            # Sucursal con precio libre: manda el precio del carrito. El precio
+            # fijo pasa a ser la referencia del tope de descuento de mas abajo.
+            unit_price = item.unit_price
+        elif branch_price_override is not None:
             # Precio fijo de sucursal: ignora precio enviado por cliente y precios escalonados
             unit_price = branch_price_override
         else:
@@ -841,9 +857,14 @@ def create_sale(
         discount_factor = Decimal(1) - Decimal(str(item.discount or 0)) / Decimal(100)
         effective_price = unit_price * discount_factor
         _role_str_discount = str(current_user.role.value) if hasattr(current_user.role, 'value') else str(current_user.role)
-        if _role_str_discount not in ("ADMINISTRADOR", "DUEÑO") and branch_price_override is None:
+        if _role_str_discount not in ("ADMINISTRADOR", "DUEÑO") and (branch_price_override is None or precio_fijo_cedido):
             tier_prices = [Decimal(str(p.unit_price)) for p in (variant.prices or []) if p.unit_price is not None]
-            reference_price = min([Decimal(str(variant.price))] + tier_prices) if variant.price is not None else (min(tier_prices) if tier_prices else None)
+            if precio_fijo_cedido:
+                # Con precio libre el piso se mide contra el precio fijo de la
+                # sucursal (el vigente ahi), no contra el de catalogo.
+                reference_price = Decimal(str(branch_price_override))
+            else:
+                reference_price = min([Decimal(str(variant.price))] + tier_prices) if variant.price is not None else (min(tier_prices) if tier_prices else None)
             if reference_price is not None and effective_price < reference_price:
                 min_allowed = reference_price * (Decimal(1) - MAX_DISCOUNT_PCT)
                 if effective_price < min_allowed:
