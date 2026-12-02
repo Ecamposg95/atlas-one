@@ -40,6 +40,7 @@ class BranchBase(BaseModel):
     ticket_footer: Optional[str] = None
     paper_width_mm: Optional[int] = 80
     open_drawer_on_print: bool = True
+    precio_libre_pos: bool = False
 
 
 class BranchCreate(BranchBase):
@@ -77,6 +78,7 @@ class BranchUpdate(BaseModel):
     ticket_footer: Optional[str] = None
     paper_width_mm: Optional[int] = None
     open_drawer_on_print: Optional[bool] = None
+    precio_libre_pos: Optional[bool] = None
 
 
 class BranchRead(BranchBase):

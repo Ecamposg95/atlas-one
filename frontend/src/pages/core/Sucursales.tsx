@@ -34,8 +34,9 @@ interface Formulario {
   phone: string
   can_sell: boolean
   is_active: boolean
+  precio_libre_pos: boolean
 }
-const VACIO: Formulario = { name: '', branch_type: 'STORE', address: '', phone: '', can_sell: true, is_active: true }
+const VACIO: Formulario = { name: '', branch_type: 'STORE', address: '', phone: '', can_sell: true, is_active: true, precio_libre_pos: false }
 
 /**
  * Lo que viaja al guardar. Al editar solo va lo que cambió: mandar el tipo de
@@ -52,6 +53,7 @@ export function cambiosDeSucursal(original: Branch | null, f: Formulario): Recor
   if (f.branch_type !== original.branch_type) datos.branch_type = f.branch_type
   if (f.can_sell !== (original.can_sell ?? true)) datos.can_sell = f.can_sell
   if (f.is_active !== original.is_active) datos.is_active = f.is_active
+  if (f.precio_libre_pos !== (original.precio_libre_pos ?? false)) datos.precio_libre_pos = f.precio_libre_pos
   return datos
 }
 
@@ -209,7 +211,7 @@ export function Sucursales() {
 
   const abrirAlta = () => { setForm(VACIO); setEditando(null); setModal('crear') }
   const abrirEdicion = (b: Branch) => {
-    setForm({ name: b.name, branch_type: b.branch_type, address: b.address ?? '', phone: b.phone ?? '', can_sell: b.can_sell ?? true, is_active: b.is_active })
+    setForm({ name: b.name, branch_type: b.branch_type, address: b.address ?? '', phone: b.phone ?? '', can_sell: b.can_sell ?? true, is_active: b.is_active, precio_libre_pos: b.precio_libre_pos ?? false })
     setEditando(b); setModal('editar')
   }
 
@@ -403,6 +405,12 @@ export function Sucursales() {
                 <input type="checkbox" className="w-4 h-4 mt-0.5" checked={form.is_active} onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))} />
                 <span>Activa
                   <span className="block text-[10px] text-dax-faint">Desactívala en lugar de borrarla cuando ya tiene ventas o cortes.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-3 text-xs text-dax-text cursor-pointer">
+                <input type="checkbox" className="w-4 h-4 mt-0.5" checked={form.precio_libre_pos} onChange={(e) => setForm((f) => ({ ...f, precio_libre_pos: e.target.checked }))} />
+                <span>Precio libre en caja
+                  <span className="block text-[10px] text-dax-faint">La caja cobra el precio que ponga en el carrito, aunque el producto tenga precio fijo en esta sucursal. Úsalo mientras los precios no estén bien cargados.</span>
                 </span>
               </label>
             </div>

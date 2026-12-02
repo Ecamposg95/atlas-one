@@ -106,6 +106,8 @@ export interface Branch {
   // El backend siempre lo manda (BranchRead); opcional aquí porque varias
   // pantallas construyen sucursales parciales para sus propios listados.
   can_sell?: boolean
+  /** El cobro respeta el precio del carrito sobre el precio fijo de la sucursal. */
+  precio_libre_pos?: boolean
 }
 
 export interface BranchCreate {
