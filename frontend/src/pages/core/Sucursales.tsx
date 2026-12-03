@@ -410,7 +410,7 @@ export function Sucursales() {
               <label className="flex items-start gap-3 text-xs text-dax-text cursor-pointer">
                 <input type="checkbox" className="w-4 h-4 mt-0.5" checked={form.precio_libre_pos} onChange={(e) => setForm((f) => ({ ...f, precio_libre_pos: e.target.checked }))} />
                 <span>Precio libre en caja
-                  <span className="block text-[10px] text-dax-faint">La caja cobra el precio que ponga en el carrito, aunque el producto tenga precio fijo en esta sucursal. Úsalo mientras los precios no estén bien cargados.</span>
+                  <span className="block text-[10px] text-dax-faint">La caja pone el precio y el descuento que quiera, sin tope, aunque el producto tenga precio fijo en esta sucursal. Úsalo mientras los precios no estén bien cargados.</span>
                 </span>
               </label>
             </div>
