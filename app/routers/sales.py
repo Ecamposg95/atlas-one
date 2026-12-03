@@ -537,9 +537,19 @@ def create_sale(
             detail="Los usuarios de oficina central no pueden procesar cobros directamente. Use el módulo de ventas."
         )
 
+    # Precio libre en caja (`branches.precio_libre_pos`): la sucursal decidio
+    # que la caja pone el precio y el descuento que quiera. Ahi manda el precio
+    # del carrito aunque el producto tenga precio fijo, y no aplican ni el tope
+    # de descuento por renglon ni el del descuento general. Se lee una vez;
+    # apagado (lo normal) todo sigue con sus topes.
+    _precio_libre = bool(db.query(Branch.precio_libre_pos).filter(
+        Branch.id == current_user.branch_id, Branch.organization_id == org_id,
+    ).scalar())
+
     # --- H-2 guard: rango del descuento global (0..50). >50 requiere supervisor. ---
     global_disc_pct = Decimal(str(sale_in.global_discount_pct or 0))
-    if global_disc_pct < Decimal("0") or global_disc_pct > Decimal("50"):
+    _tope_global = Decimal("100") if _precio_libre else Decimal("50")
+    if global_disc_pct < Decimal("0") or global_disc_pct > _tope_global:
         raise HTTPException(
             status_code=422,
             detail="Descuento global fuera de rango (0–50%). Excedentes requieren autorización."
@@ -789,14 +799,6 @@ def create_sale(
     ).all()
     pbs_by_variant = {p.variant_id: p for p in _pbs_rows}
 
-    # Precio libre en caja (`branches.precio_libre_pos`): la sucursal decidio
-    # que el precio del carrito manda aunque el producto tenga precio fijo.
-    # Se lee una vez; apagado (lo normal) el precio fijo sigue ignorando al
-    # cliente, como siempre.
-    _precio_libre = bool(db.query(Branch.precio_libre_pos).filter(
-        Branch.id == current_user.branch_id, Branch.organization_id == org_id,
-    ).scalar())
-
     for item in sale_in.items:
         # Resolver desde mapas pre-cargados (sin queries dentro del loop).
         variant_id_attr = getattr(item, "variant_id", None)
@@ -881,7 +883,7 @@ def create_sale(
         discount_factor = Decimal(1) - Decimal(str(item.discount or 0)) / Decimal(100)
         effective_price = unit_price * discount_factor
         _role_str_discount = str(current_user.role.value) if hasattr(current_user.role, 'value') else str(current_user.role)
-        if _role_str_discount not in ("ADMINISTRADOR", "DUEÑO"):
+        if _role_str_discount not in ("ADMINISTRADOR", "DUEÑO") and not _precio_libre:
             tier_prices = [Decimal(str(p.unit_price)) for p in (variant.prices or []) if p.unit_price is not None]
             if branch_price_override is not None:
                 reference_price = Decimal(str(branch_price_override))

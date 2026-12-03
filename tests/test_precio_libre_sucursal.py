@@ -76,12 +76,41 @@ def test_encendido_sin_precio_en_el_carrito_cobra_el_fijo(client, db, org, branc
     assert _total(db, r) == Decimal("2400.00")
 
 
-def test_encendido_la_cajera_no_baja_de_la_mitad_del_precio_fijo(client, db, org, branch_a, cajero_a, auth_cajero_a):
+def test_encendido_la_cajera_pone_precio_y_descuento_sin_tope(client, db, org, branch_a, cajero_a, auth_cajero_a):
+    # 2026-12-03: en la sucursal con precio libre no hay piso de 50% ni en el
+    # precio, ni en el descuento de renglon, ni en el descuento general.
     _preparar(db, org, branch_a, cajero_a, libre=True)
-    r = _vender(client, org, auth_cajero_a, 1199, 1199)
-    assert r.status_code == 403 and "límite" in r.json()["detail"]
-    r = _vender(client, org, auth_cajero_a, 1200, 1200)
+    r = _vender(client, org, auth_cajero_a, 500, 500)
     assert r.status_code in (200, 201), r.text
+    assert _total(db, r) == Decimal("500.00")
+    h = {**auth_cajero_a, "X-Organization-ID": str(org.id)}
+    r = client.post("/api/sales/", json={
+        "doc_type": "ORDER", "items": [{"sku": "CHA-01", "quantity": 1, "unit_price": 2400, "discount": 80}],
+        "payments": [{"method": "TRANSFER", "amount": 480}],
+    }, headers=h)
+    assert r.status_code in (200, 201), r.text
+    assert _total(db, r) == Decimal("480.00")
+    r = client.post("/api/sales/", json={
+        "doc_type": "ORDER", "global_discount_pct": 70,
+        "items": [{"sku": "CHA-01", "quantity": 1, "unit_price": 720}],
+        "payments": [{"method": "TRANSFER", "amount": 720}],
+    }, headers=h)
+    assert r.status_code in (200, 201), r.text
+
+
+def test_apagado_los_topes_siguen(client, db, org, branch_a, cajero_a, auth_cajero_a):
+    _preparar(db, org, branch_a, cajero_a, libre=False)
+    h = {**auth_cajero_a, "X-Organization-ID": str(org.id)}
+    r = client.post("/api/sales/", json={
+        "doc_type": "ORDER", "items": [{"sku": "CHA-01", "quantity": 1, "discount": 80}],
+        "payments": [{"method": "TRANSFER", "amount": 480}],
+    }, headers=h)
+    assert r.status_code == 403 and "límite" in r.json()["detail"]
+    r = client.post("/api/sales/", json={
+        "doc_type": "ORDER", "global_discount_pct": 70, "items": [{"sku": "CHA-01", "quantity": 1}],
+        "payments": [{"method": "TRANSFER", "amount": 2400}],
+    }, headers=h)
+    assert r.status_code == 422
 
 
 def test_solo_el_admin_lo_enciende(client, db, org, branch_a, auth_admin, auth_cajero_a):
