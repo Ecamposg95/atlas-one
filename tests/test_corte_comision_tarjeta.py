@@ -51,7 +51,8 @@ class TestAuditData:
         r = client.post("/api/sales/", json={
             "doc_type": "ORDER",
             "items": [{"sku": "CRT-01", "quantity": 1}],
-            "payments": [{"method": "CARD", "amount": "1035.00"}],
+            # Exacto: lo que no es efectivo no puede pasarse del total.
+            "payments": [{"method": "CARD", "amount": "1035.00" if Decimal(pct) > 0 else "1000.00"}],
         }, headers={**auth, "X-Organization-ID": str(org.id)})
         assert r.status_code in (200, 201), r.text
         return r.json()

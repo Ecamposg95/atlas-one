@@ -53,6 +53,9 @@ export interface ProductVariant {
    *  `price` (el base). Ausente en respuestas que no pasan por
    *  `_compute_product_read`: usar `effective_price ?? price`. */
   effective_price?: number | null
+  /** `effective_price` viene de un precio fijo de la sucursal: los escalones
+   *  del catálogo no aplican ahí y el POS no los ofrece. */
+  precio_fijo?: boolean
   cost: number
   barcode?: string | null
   has_iva?: boolean
