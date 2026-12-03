@@ -11,7 +11,7 @@ import { PricePickerPopover } from './PricePickerPopover'
 import { formatCurrency } from '../../utils/currency'
 import { cartLineName } from './variantPicker'
 import { confirm } from '../ui/ConfirmDialog'
-import { autoTierTarget, forcedTierMap, cajaTierOf } from '../../pages/pos/cartTiers'
+import { autoTierTarget, forcedTierMap, cajaTierOf, planConversionACaja, lineaDeCaja, piezaDesdeFantasma, precioBasePieza } from '../../pages/pos/cartTiers'
 import { groupCart, type CartGroup } from '../../pages/pos/cartGroups'
 import { useExchangeRateStore } from '../../store/exchangeRateStore'
 import { usdSummary } from '../../utils/usd'
@@ -118,46 +118,22 @@ export function CartPanel({ onPay, onPark, customerName, onClearCustomer, sessio
   }, [cart]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-restructura: si piezas alcanza el equivalente a una caja completa,
-  // convertir automáticamente → N cajas + resto piezas
+  // convertir automáticamente → N cajas + resto piezas. planConversionACaja
+  // deja en paz lo que la cajera fijó: caja en bloque, precio forzado o una
+  // línea con descuento (la caja nacería a precio de lista y sin descuento).
   useEffect(() => {
     for (const group of groups) {
       const unit = group.unit
       if (!unit || group.cajas.length > 0) continue  // solo cuando no hay cajas activas
-      if (unit.cajaForcedByBulk) continue  // user explicitly bulk-applied → no auto-restructure
-      const cajaTier = cajaTierOf(unit)
-      if (!cajaTier || cajaTier.min_quantity <= 0) continue
-      if (unit.quantity < cajaTier.min_quantity) continue
+      const plan = planConversionACaja(unit)
+      if (!plan) continue
 
-      const unitsPerBox = cajaTier.min_quantity
-      const cajasQty = Math.floor(unit.quantity / unitsPerBox)
-      const remainder = unit.quantity % unitsPerBox
-      const cartKey = ck(unit)
-      // Precio por caja: si el tier está vinculado a un packaging_unit, usar
-      // su package_price (precio total de la caja, P2). Fallback: unit_price *
-      // units_per_box (asume tier per-piece).
-      const linkedPkg = cajaTier.linked_package_id
-        ? unit.packaging_units?.find(pk => pk.id === cajaTier.linked_package_id)
-        : null
-      const pricePerBox = linkedPkg?.package_price ?? cajaTier.unit_price * unitsPerBox
-
-      // remainder === 0 deja la línea de piezas en cero y updateQty la elimina
-      // del carrito, así que no hay flag que limpiar.
-      updateQty(cartKey, remainder)
-      addItem({
-        product_id: unit.product_id,
-        cart_key: `${unit.product_id}::caja::${cajaTier.id}`,
-        unit_kind: 'package',
-        base_price: pricePerBox,
-        sku: unit.sku,
-        name: unit.name,
-        price: pricePerBox,
-        quantity: cajasQty,
-        discount: 0,
-        subtotal: cajasQty * pricePerBox,
-        stock: unit.stock,
-        prices: unit.prices,
-        packaging_units: unit.packaging_units,
-      })
+      // La línea de caja se arma ANTES de tocar las piezas: guarda el precio
+      // base por pieza, que se pierde si la línea de piezas queda en cero
+      // (updateQty la elimina del carrito).
+      const cajas = lineaDeCaja(unit, plan.cajaTier, plan.cajasQty)
+      updateQty(ck(unit), plan.remainder)
+      addItem(cajas)
     }
   }, [cart]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -228,34 +204,6 @@ export function CartPanel({ onPay, onPark, customerName, onClearCustomer, sessio
     group.cajas.forEach(c => removeItem(ck(c)))
   }
 
-  const buildCajaItem = (source: CartItem, cajaTier: NonNullable<CartItem['prices']>[0]): CartItem => {
-    // Si el tier está vinculado a un packaging_unit, usar su package_price.
-    // Fallback: unit_price * min_quantity (per-piece tier).
-    const linkedPkg = cajaTier.linked_package_id
-      ? source.packaging_units?.find(pk => pk.id === cajaTier.linked_package_id)
-      : null
-    const pricePerBox = linkedPkg?.package_price ?? cajaTier.unit_price * cajaTier.min_quantity
-    return {
-      product_id: source.product_id,
-      cart_key: `${source.product_id}::caja::${cajaTier.id}`,
-      unit_kind: 'package',
-      // base_price del ítem caja = precio de UNA caja (no del producto en piezas).
-      // Si addItem detecta una caja existente y lleva re-evaluación de tier,
-      // unit_kind='package' la salta; aún así base_price queda correcto si algo
-      // intenta restaurar.
-      base_price: pricePerBox,
-      sku: source.sku,
-      name: source.name,
-      price: pricePerBox,
-      quantity: 1,
-      discount: 0,
-      subtotal: pricePerBox,
-      stock: source.stock,
-      prices: source.prices,
-      packaging_units: source.packaging_units,
-    }
-  }
-
   const toggleCaja = (group: CartGroup) => {
     const source = group.unit ?? group.cajas[0]
     const cajaTier = cajaTierOf(source)
@@ -282,7 +230,7 @@ export function CartPanel({ onPay, onPark, customerName, onClearCustomer, sessio
       }
     }
 
-    addItem(buildCajaItem(source, cajaTier))
+    addItem(lineaDeCaja(source, cajaTier, 1))
   }
 
   // Componente interno para controles de cantidad
@@ -570,27 +518,9 @@ export function CartPanel({ onPay, onPark, customerName, onClearCustomer, sessio
                       ? Math.floor(unitItem.quantity / unitCajaTier.min_quantity)
                       : 0
 
-                    // [+] de la fila fantasma: crea un nuevo ítem de unidades al precio base.
-                    // Si la línea tiene talla, el ítem reconstruido la conserva (misma
-                    // forma que ProductSearch: cart_key = variant_id). OJO: nunca copiar
-                    // el `cart_key` de displayItem cuando es una caja — lleva '::caja::'
-                    // y el ítem de piezas volvería a contarse como caja.
-                    const addGhostUnit = () => addItem({
-                      product_id: displayItem.product_id,
-                      base_price: displayItem.base_price ?? displayItem.price,
-                      sku: displayItem.sku,
-                      name: displayItem.name,
-                      price: displayItem.base_price ?? displayItem.price,
-                      quantity: 1,
-                      discount: 0,
-                      subtotal: displayItem.base_price ?? displayItem.price,
-                      stock: displayItem.stock,
-                      prices: displayItem.prices,
-                      ...(displayItem.variant_id
-                        ? { variant_id: displayItem.variant_id, cart_key: displayItem.variant_id }
-                        : {}),
-                      ...(displayItem.variant_label ? { variant_label: displayItem.variant_label } : {}),
-                    })
+                    // [+] de la fila fantasma: crea una pieza al precio base POR PIEZA
+                    // (no al de la caja que se está mostrando) — ver piezaDesdeFantasma.
+                    const addGhostUnit = () => addItem(piezaDesdeFantasma(displayItem))
 
                     return (
                     <div className="flex items-center gap-2 mb-1 max-md:flex-wrap">
@@ -725,7 +655,7 @@ export function CartPanel({ onPay, onPark, customerName, onClearCustomer, sessio
                     const unitsPerBox = tierForCaja?.min_quantity ?? cajaTier?.min_quantity ?? 1
                     // Precio implícito por pieza al comprar por caja + ahorro vs menudeo.
                     const unitPriceCaja = unitsPerBox > 0 ? cajaItem.price / unitsPerBox : 0
-                    const basePz = displayItem.base_price ?? displayItem.price
+                    const basePz = precioBasePieza(displayItem)
                     const savingsPct = (basePz > 0 && unitPriceCaja > 0)
                       ? Math.round((1 - unitPriceCaja / basePz) * 100)
                       : 0
@@ -939,7 +869,7 @@ export function CartPanel({ onPay, onPark, customerName, onClearCustomer, sessio
                 }}
                 disabled={cart.length === 0}
                 className="rounded-full px-3 py-2 border transition-colors text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed bg-dax-card border-dax-border text-dax-text hover:bg-dax-elevated"
-                title="Aplica precio caja a todos los productos del carrito que tengan tier caja configurado y cantidad suficiente. Sobreescribe precios manuales."
+                title="Aplica precio caja a los productos del carrito que tengan un escalón más barato. Respeta los precios puestos a mano."
               >
                 <i className="fa-solid fa-box text-[10px] text-dax-muted" aria-hidden="true" />
                 <span className="truncate">Aplicar caja</span>
