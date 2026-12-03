@@ -41,9 +41,13 @@ def _total(db, resp):
 
 def test_apagado_el_precio_fijo_sigue_mandando(client, db, org, branch_a, cajero_a, auth_cajero_a):
     _preparar(db, org, branch_a, cajero_a, libre=False)
-    r = _vender(client, org, auth_cajero_a, 2000, 2000)
-    assert r.status_code == 422 and "insuficientes" in r.json()["detail"]
-    r = _vender(client, org, auth_cajero_a, 2000, 2400)
+    # El precio distinto ya no se cambia en silencio: se rechaza diciendo cual
+    # es el fijo, pague lo que pague la caja.
+    for pago in (2000, 2400):
+        r = _vender(client, org, auth_cajero_a, 2000, pago)
+        assert r.status_code == 422 and "precio fijo" in r.json()["detail"], r.text
+        assert "2,400.00" in r.json()["detail"]
+    r = _vender(client, org, auth_cajero_a, 2400, 2400)
     assert r.status_code in (200, 201), r.text
     assert _total(db, r) == Decimal("2400.00")
 

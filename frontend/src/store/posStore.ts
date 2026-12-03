@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { CartItem, CartItemPrice, CartItemPackaging } from '../types/sales'
 import type { ParkedTicket } from '../api/sales'
 import type { CashSession } from '../types/cash'
-import { priceForQty } from '../pages/pos/cartTiers'
+import { priceForQty, nuevaLinea, sumarALinea } from '../pages/pos/cartTiers'
 
 /** Estructura mínima leída por applyCajaToAll para cada producto del carrito */
 export interface ProductWithCajaInfo {
@@ -96,11 +96,13 @@ const pickCheapestTier = (prices?: CartItemPrice[] | null): CartItemPrice | null
 
 /**
  * ¿"Aplicar caja" cambiaría algún renglón? Mismas reglas que `applyCajaToAll`:
- * hay un escalón más barato que el precio base y el renglón no es ya de caja.
+ * hay un escalón más barato que el precio base, el renglón no es ya de caja y
+ * la cajera no le fijó un precio a mano.
  */
 export function puedeAplicarCaja(cart: CartItem[]): boolean {
   return cart.some((item) => {
     if (typeof item.cart_key === 'string' && item.cart_key.includes('::caja::')) return false
+    if (item.forcedPriceTier) return false
     const cheapest = pickCheapestTier(item.prices)
     return !!cheapest && Number(cheapest.unit_price) < (item.base_price ?? Number(item.price))
   })
@@ -122,32 +124,17 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
   addItem: (item: CartItem) => {
     const key = item.cart_key ?? item.product_id
-    // Ensure base_price is set so updateQty can restore the price when
-    // quantity falls back below all tier thresholds.
-    const itemWithBase: CartItem = item.base_price != null ? item : { ...item, base_price: item.price }
     const existing = get().cart.find((c: CartItem) => itemKey(c) === key)
     if (existing) {
-      const newQty = existing.quantity + itemWithBase.quantity
-      // Package items (vendido por caja) keep their box price fixed — never re-evaluate piece tiers.
-      let effectivePrice = existing.price
-      if (existing.unit_kind !== 'package') {
-        effectivePrice = existing.base_price ?? existing.price
-        if (existing.prices && existing.prices.length > 0) {
-          const qualifying = existing.prices
-            .filter((t) => t.min_quantity <= newQty)
-            .sort((a, b) => b.min_quantity - a.min_quantity)
-          if (qualifying.length > 0) effectivePrice = qualifying[0].unit_price
-        }
-      }
+      // Una sola regla de precio (priceForQty, la misma de updateQty): el precio
+      // que puso la cajera sobrevive a re-escanear o volver a agregar el producto.
       set((s: POSStore) => ({
-        cart: s.cart.map((c: CartItem) =>
-          itemKey(c) === key
-            ? { ...c, price: effectivePrice, quantity: newQty, subtotal: newQty * effectivePrice * (1 - c.discount / 100) }
-            : c
-        ),
+        cart: s.cart.map((c: CartItem) => (itemKey(c) === key ? sumarALinea(c, item) : c)),
       }))
     } else {
-      set((s: POSStore) => ({ cart: [...s.cart, itemWithBase] }))
+      // Línea nueva (y cada ítem de un ticket pausado): entra tal cual, con su
+      // precio, descuento y banderas; solo se garantiza base_price.
+      set((s: POSStore) => ({ cart: [...s.cart, nuevaLinea(item)] }))
     }
   },
 
@@ -220,6 +207,9 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       if (typeof item.cart_key === 'string' && item.cart_key.includes('::caja::')) {
         return item
       }
+      // Precio puesto a mano por la cajera (Libre o un escalón elegido): no se
+      // pisa. Antes se sobrescribía el precio y la insignia "Libre" seguía ahí.
+      if (item.forcedPriceTier) return item
       const source = sources.get(item.product_id)
       if (!source) return item
 
@@ -258,6 +248,9 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         // Bajo la lógica nueva, applyCajaToAll nunca cambia quantity ni unit_kind,
         // sólo el price. El restore solo necesita devolver el precio base y limpiar
         // el flag — el useEffect de auto-tier en CartPanel re-evalúa por qty si aplica.
+        // Si después de "Aplicar caja" la cajera fijó un precio a mano, ese
+        // precio manda: solo se suelta la marca de caja en bloque.
+        if (item.forcedPriceTier) return { ...item, cajaForcedByBulk: false }
         const restoredPrice = item.base_price ?? Number(item.price)
         return {
           ...item,

@@ -10,8 +10,13 @@ describe('cashPaymentValidity — espejo del guard de sobrepago del backend (>10
     expect(cashPaymentValidity(100, 15).ok).toBe(true)
     expect(cashPaymentValidity(150, 15).ok).toBe(true) // exactamente 10x sigue siendo válido
   })
-  it('más de 10 veces el total: sobrepago (el backend lo rechazaría)', () => {
-    expect(cashPaymentValidity(200, 15)).toEqual({ ok: false, short: false, overpay: true })
+  it('más de 10 veces el total y más de $1,000 de cambio: sobrepago (el backend lo rechazaría)', () => {
+    expect(cashPaymentValidity(2000, 15)).toEqual({ ok: false, short: false, overpay: true })
+  })
+  it('un billete grande sobre un ticket chico es normal: $18 con $200, $45 con $500', () => {
+    expect(cashPaymentValidity(200, 18).ok).toBe(true)
+    expect(cashPaymentValidity(500, 45).ok).toBe(true)
+    expect(cashPaymentValidity(1000, 15).ok).toBe(true) // cambio de 985: todavía cabe
   })
   it('total cero no dispara sobrepago', () => {
     expect(cashPaymentValidity(50, 0).overpay).toBe(false)

@@ -98,6 +98,11 @@ class ProductVariantRead(BaseModel):
     # base. `price` se deja intacto porque es el que edita la ficha de
     # variantes. La llena `_compute_product_read`; no existe en el ORM.
     effective_price: Optional[Decimal] = None
+    # True si `effective_price` sale de un precio fijo de la sucursal: ahi los
+    # escalones del catalogo no aplican (`create_sale` cobra el fijo), y el POS
+    # no debe ofrecerlos. Solo lectura; `prices` se deja intacto porque la
+    # ficha lo edita.
+    precio_fijo: bool = False
     # None = el rol no ve costos (cajera, gerente, vendedor): ver `ocultar_costo`.
     cost: Optional[Decimal] = None
     has_iva: bool = False

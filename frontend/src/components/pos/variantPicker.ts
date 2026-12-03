@@ -109,7 +109,9 @@ export function pickVariantForCart(p: Product, v: ProductVariant): Product {
     barcode: v.barcode ?? null,
     price: variantPrice(v),
     stock_total: Number(v.stock_total ?? 0),
-    prices: v.prices ?? p.prices,
+    // Con precio fijo de sucursal los escalones del catálogo no aplican: si
+    // llegaran al carrito, el auto-escalón cambiaría solo el precio fijo.
+    prices: v.precio_fijo ? [] : (v.prices ?? p.prices),
     packaging_units: v.packaging_units ?? p.packaging_units,
   }
 }

@@ -293,6 +293,7 @@ def _compute_product_read(
                 None,
             )
             vr.effective_price = override if override is not None else vr.price
+            vr.precio_fijo = override is not None
 
         # Precio por sucursal (org con el ajuste encendido): cada sucursal ve y
         # edita SU precio, así que la talla muestra el de la sucursal también en

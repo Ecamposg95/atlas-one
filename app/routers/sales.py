@@ -79,6 +79,8 @@ from app.core.permissions import require_module, tiene_capacidad
 # Rechazamos ventas donde unit_price < reference_price * (1 - MAX_DISCOUNT_PCT).
 # Futuro: mover a Organization settings.
 MAX_DISCOUNT_PCT = Decimal("0.50")
+# Cambio en efectivo a partir del cual un pago de mas de 10x se toma por dedazo.
+SOBREPAGO_EFECTIVO_MINIMO = Decimal("1000")
 
 
 def _is_hq_role(current_user: User) -> bool:
@@ -832,7 +834,27 @@ def create_sale(
             # fijo pasa a ser la referencia del tope de descuento de mas abajo.
             unit_price = item.unit_price
         elif branch_price_override is not None:
-            # Precio fijo de sucursal: ignora precio enviado por cliente y precios escalonados
+            # Precio fijo de sucursal: manda sobre el carrito y sobre los
+            # escalones. Si la caja mando OTRO precio (precio libre, descuento
+            # general, escalon viejo) el cobro se rechaza diciendolo: cambiarlo
+            # en silencio dejaba la venta en un importe y el pago en otro
+            # (A-60027: total 2400 con transferencia de 2500), o la diferencia
+            # a deuda del cliente.
+            if (
+                item.unit_price is not None and item.unit_price > 0
+                and (Decimal(str(item.unit_price)) - Decimal(str(branch_price_override))).copy_abs() > Decimal("0.01")
+            ):
+                _nombre_fijo = variant.product.name if (variant.product and variant.product.name) else variant.sku
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"'{_nombre_fijo}' tiene precio fijo en esta sucursal: "
+                        f"${float(branch_price_override):,.2f}, y la caja mandó "
+                        f"${float(item.unit_price):,.2f}. Quita el precio libre o el "
+                        "descuento general, o pide al administrador activar "
+                        "«Precio libre en caja» en la sucursal."
+                    ),
+                )
             unit_price = branch_price_override
         else:
             unit_price = variant.price
@@ -848,7 +870,9 @@ def create_sale(
         # --- Guard: Discount ceiling (server-side margin protection) ---
         # ADMINISTRADOR y DUEÑO pueden autorizar descuentos mayores; los demás roles
         # no pueden vender por debajo del (precio mínimo de referencia) * (1 - MAX_DISCOUNT_PCT).
-        # Skip si hay branch_price_override: ya es un precio autorizado por admin.
+        # Con precio fijo de sucursal la referencia es ESE precio (el vigente
+        # ahi), mande el carrito o no: antes el guard se saltaba entero y un
+        # `discount: 99` de linea sobre un precio fijo pasaba sin tope.
         # El guard mide el precio EFECTIVO (`unit_price` ya con el descuento de
         # linea aplicado), no el de catalogo: antes solo comparaba `unit_price`
         # y `item.discount` —0..100% segun el schema— se aplicaba DESPUES sin
@@ -857,11 +881,9 @@ def create_sale(
         discount_factor = Decimal(1) - Decimal(str(item.discount or 0)) / Decimal(100)
         effective_price = unit_price * discount_factor
         _role_str_discount = str(current_user.role.value) if hasattr(current_user.role, 'value') else str(current_user.role)
-        if _role_str_discount not in ("ADMINISTRADOR", "DUEÑO") and (branch_price_override is None or precio_fijo_cedido):
+        if _role_str_discount not in ("ADMINISTRADOR", "DUEÑO"):
             tier_prices = [Decimal(str(p.unit_price)) for p in (variant.prices or []) if p.unit_price is not None]
-            if precio_fijo_cedido:
-                # Con precio libre el piso se mide contra el precio fijo de la
-                # sucursal (el vigente ahi), no contra el de catalogo.
+            if branch_price_override is not None:
                 reference_price = Decimal(str(branch_price_override))
             else:
                 reference_price = min([Decimal(str(variant.price))] + tier_prices) if variant.price is not None else (min(tier_prices) if tier_prices else None)
@@ -1030,11 +1052,41 @@ def create_sale(
                     f"vs total {float(expected_total):.2f}{detalle_comision}"
                 )
             )
-        # Sobrepago anómalo (>10x) → 422 (subsume L-1 parcialmente)
-        if expected_total > Decimal("0") and total_paid > expected_total * Decimal("10"):
+        # Sobrepago anómalo (>10x) → 422 (subsume L-1 parcialmente). En
+        # efectivo solo cuenta si ademas sobran mas de $1,000 (el billete mas
+        # grande): pagar $18 con uno de $200 es normal y antes rebotaba.
+        _excedente = total_paid - expected_total
+        if (
+            expected_total > Decimal("0") and total_paid > expected_total * Decimal("10")
+            and (cash_paid == 0 or _excedente > SOBREPAGO_EFECTIVO_MINIMO)
+        ):
             raise HTTPException(
                 status_code=422,
                 detail="Sobrepago anómalo, revisa el monto"
+            )
+        # Lo que NO es efectivo no da cambio: tarjeta, transferencia y vale
+        # tienen que caber en lo que se debe. Antes solo se anotaba en el log
+        # y la venta quedaba con un pago mayor a su total, descuadrando el
+        # corte por metodo contra las ventas.
+        _tope_no_efectivo = max(Decimal(0), expected_total - pagos_previos)
+        # Excepcion temporal: con «Factura (IVA)» el POS todavia suma 16% a
+        # todo el carrito y el servidor solo a lo que lleva IVA; rechazar ahi
+        # bloquearia cobros que hoy pasan. Esas ventas siguen solo con el aviso
+        # del log hasta que la pantalla calcule el IVA por renglon.
+        if non_cash_paid > _tope_no_efectivo + tolerance and not sale_in.requires_invoice:
+            _hay_tarjeta = any(p.method == PaymentMethod.CARD for p in sale_in.payments)
+            # Con tarjeta el mensaje nombra la comision aunque sea 0: es la
+            # señal con la que el POS recarga un porcentaje que quedo viejo.
+            _nota_comision = (
+                f" (incluye comisión tarjeta {float(comision.monto):.2f})" if _hay_tarjeta else ""
+            )
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"El pago con tarjeta, transferencia o vale ({float(non_cash_paid):,.2f}) "
+                    f"es mayor al total por cobrar ({float(_tope_no_efectivo):,.2f}){_nota_comision}. "
+                    "Solo el efectivo da cambio: corrige el importe."
+                ),
             )
         # Discrepancia: solo es señal cuando NO hay efectivo en el mix.
         # En México es BAU pagar con billete grande (250 → 500, 18 → 20) y el

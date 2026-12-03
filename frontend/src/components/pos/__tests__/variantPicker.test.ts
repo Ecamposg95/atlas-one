@@ -59,6 +59,15 @@ describe('pickVariantForCart', () => {
     const p = pickVariantForCart(base, conOverride)
     expect(Number(p.price)).toBe(99)
   })
+  // Con precio fijo, un escalón del catálogo en el carrito cambiaba solo el
+  // precio al llegar a la cantidad (fijo 2400 → "Mayoreo" 3500 desde 3 piezas).
+  it('con precio fijo de sucursal no manda los escalones del catálogo', () => {
+    const escalones = [{ price_name: 'Mayoreo', min_quantity: 3, unit_price: 90 }]
+    const fija = { ...base.variants![2], effective_price: 99, precio_fijo: true, prices: escalones }
+    expect(pickVariantForCart(base, fija as ProductVariant).prices).toEqual([])
+    const libre = { ...base.variants![2], prices: escalones }
+    expect(pickVariantForCart(base, libre as ProductVariant).prices).toEqual(escalones)
+  })
   it('sin override el carrito sigue con el precio base', () => {
     const p = pickVariantForCart(base, { ...base.variants![2], effective_price: null })
     expect(Number(p.price)).toBe(120)

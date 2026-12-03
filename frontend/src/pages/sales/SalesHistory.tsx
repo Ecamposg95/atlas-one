@@ -30,6 +30,7 @@ import { errorDetailText } from '../../utils/errorDetail'
 import { mensajeReimpresion, pinBloqueado, pinIncorrecto, requierePin } from '../../utils/reimpresion'
 import { formatPct } from '../pos/cardSurcharge'
 import { FiltroProducto, type ProductoFiltrado } from './FiltroProducto'
+import { desgloseDevolucion } from './desgloseDevolucion'
 import { PRESETS, presetActivo, rangoPreset, type ClavePreset, type Rango } from '../reports/presetsReportes'
 
 /**
@@ -132,6 +133,7 @@ export function SalesHistory() {
   const textoSinVentas = producto ? `Sin ventas de ${producto.nombre} en este periodo` : textoSinVentasBase
   const [includeOpenStates, setIncludeOpenStates] = useState(esHq && !esCajera)
   const [selected, setSel] = useState<SalesDocument | null>(null)
+  const devolucionSel = useMemo(() => (selected ? desgloseDevolucion(selected) : null), [selected])
   const [returnSale, setReturnSale] = useState<SalesDocument | null>(null)
   const [ticketWa, setTicketWa] = useState<SalesDocument | null>(null)
   const [reprinting, setReprinting] = useState(false)
@@ -527,9 +529,22 @@ export function SalesHistory() {
           </div>
 
           <div className="mt-4 border-t border-dax-border-dim pt-4 space-y-1 text-sm">
+            {/* Las partidas de arriba son las originales y los totales de abajo
+                ya vienen netos de devoluciones: este par de renglones dice qué
+                pasó en medio (artículos − devuelto). */}
+            {devolucionSel?.hayDevolucion && (
+              <>
+                <div className="flex justify-between text-dax-muted" data-testid="detalle-articulos">
+                  <span>Artículos</span><span>{formatCurrency(devolucionSel.importeArticulos)}</span>
+                </div>
+                <div className="flex justify-between text-dax-danger" data-testid="detalle-devuelto">
+                  <span>Devuelto</span><span>−{formatCurrency(devolucionSel.devuelto)}</span>
+                </div>
+              </>
+            )}
             <div className="flex justify-between text-dax-muted"><span>Subtotal</span><span>{formatCurrency(Number(selected.subtotal))}</span></div>
             {Number(selected.tax_amount) > 0 && <div className="flex justify-between text-dax-muted"><span>IVA</span><span>{formatCurrency(Number(selected.tax_amount))}</span></div>}
-            <div className="flex justify-between font-black text-dax-text text-base pt-1"><span>Total</span><span>{formatCurrency(selected.total_amount)}</span></div>
+            <div className="flex justify-between font-black text-dax-text text-base pt-1"><span>{devolucionSel?.hayDevolucion ? 'Total neto' : 'Total'}</span><span data-testid="detalle-total">{formatCurrency(selected.total_amount)}</span></div>
             {Number(selected.card_surcharge_amount ?? 0) > 0 && (
               <>
                 <div className="flex justify-between text-dax-muted">
