@@ -31,6 +31,13 @@ from app.models.returns import SaleReturn
 from app.models.sales import Payment, SalesDocument, SalesLineItem, DocumentStatus, DocumentType
 from app.models.users import User
 from app.services.ventas_cajero import cajera_a_ciegas
+from app.services.cash_reconciliation import (
+    compute_expected_cash,
+    filtro_pago_cobrado,
+    filtro_venta_reconocida,
+    session_payments_filter,
+    session_sales_filter,
+)
 from app.schemas.branch_dashboard import (
     BranchDashboardRead,
     DashboardAlert,
@@ -135,16 +142,10 @@ class BranchDashboardService:
         return q.order_by(CashSession.closed_at.desc()).first()
 
     def _session_sales_filter(self, session):
-        """Filtro de ventas por sesión: cash_session_id == session.id, con
-        fallback temporal para ventas legacy (cash_session_id IS NULL)."""
-        legacy = (
-            (SalesDocument.cash_session_id.is_(None))
-            & (SalesDocument.branch_id == session.branch_id)
-            & (SalesDocument.seller_id == session.user_id)
-            & (SalesDocument.created_at >= session.opened_at)
-            & (SalesDocument.created_at <= (session.closed_at or datetime.now(timezone.utc)))
-        )
-        return (SalesDocument.cash_session_id == session.id) | legacy
+        """Ventas de la sesión: el MISMO filtro del corte de caja
+        (`cash_reconciliation.session_sales_filter`: `cash_session_id`, con
+        respaldo temporal para ventas legadas sin sesión)."""
+        return session_sales_filter(session)
 
     def _today_block(self) -> DashboardToday:
         session = self._today_session()
@@ -174,8 +175,12 @@ class BranchDashboardService:
             ).filter(
                 SalesDocument.organization_id == self.organization_id,
                 session_filter,
-                SalesDocument.status == DocumentStatus.PAID,
-                SalesDocument.doc_type == DocumentType.INVOICE,
+                # La misma regla que "Ventas Totales" del corte
+                # (`get_session_audit_data`): cobradas, con devolución (su
+                # `total_amount` ya es neto) y fiadas a cliente. Con solo PAID,
+                # devolver una pieza borraba el ticket entero de "Ventas hoy" y
+                # lo fiado no aparecía: el tablero y el corte no cuadraban.
+                filtro_venta_reconocida(),
             )
         )
 
@@ -204,7 +209,7 @@ class BranchDashboardService:
         if goal and goal > 0:
             goal_pct = float(round((sales_total / goal) * 100, 1))
 
-        payment_methods = self._payment_methods_session(session_filter)
+        payment_methods = self._payment_methods_session(session)
         top_products = self._top_products_today()
 
         if session.closed_at is None and self._a_ciegas():
@@ -235,29 +240,32 @@ class BranchDashboardService:
             top_products=top_products,
         )
 
-    def _payment_methods_session(self, session_filter) -> Dict[str, Decimal]:
-        """Sum of payments grouped by method for the active session's PAID sales.
+    def _payment_methods_session(self, session) -> Dict[str, Decimal]:
+        """Lo cobrado en el turno por método, con la misma cuenta que el corte
+        (`get_session_audit_data`): atribución por pago
+        (`session_payments_filter`: el abono cuenta en la caja que lo recibió)
+        y `filtro_pago_cobrado` (ventas cobradas, con devolución, a crédito con
+        abono, y abonos libres a la cuenta del cliente).
 
-        `Payment.amount` del efectivo es lo que entregó la clienta: el cambio
-        (`SalesDocument.change_given`) se resta de CASH, como en el corte y en
-        `metricas_ventas.por_metodo`."""
-        filtros = (
-            SalesDocument.organization_id == self.organization_id,
-            session_filter,
-            SalesDocument.status == DocumentStatus.PAID,
-            SalesDocument.doc_type == DocumentType.INVOICE,
-        )
+        `Payment.amount` del efectivo es lo que entregó la clienta: CASH se
+        reemplaza por el efectivo neto de cambio de `compute_expected_cash`,
+        igual que hace el corte."""
         rows = (
             self.db.query(Payment.method, func.coalesce(func.sum(Payment.amount), 0))
-            .join(SalesDocument, SalesDocument.id == Payment.sales_document_id)
-            .filter(*filtros)
+            .outerjoin(SalesDocument, SalesDocument.id == Payment.sales_document_id)
+            .filter(
+                # Sin filtro propio de organización, como el corte: la sesión
+                # ya es de una sucursal de esta organización y todo pago entra
+                # por ella (`Payment.cash_session_id` o su documento).
+                session_payments_filter(session),
+                filtro_pago_cobrado(),
+            )
             .group_by(Payment.method)
             .all()
         )
         totales = {(method.value if hasattr(method, 'value') else str(method)): Decimal(total or 0) for method, total in rows}
         if "CASH" in totales:
-            cambio = self.db.query(func.coalesce(func.sum(SalesDocument.change_given), 0)).filter(*filtros).scalar()
-            totales["CASH"] -= Decimal(str(cambio or 0))
+            totales["CASH"] = Decimal(str(compute_expected_cash(self.db, session).net_cash))
         return totales
 
     def _top_products_session(self, session_filter) -> List[TopProduct]:

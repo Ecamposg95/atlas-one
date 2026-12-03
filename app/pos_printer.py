@@ -133,6 +133,34 @@ def _card_surcharge_amount(sale) -> float:
     return monto if monto > 0 else 0.0
 
 
+def _totales_netos(sale) -> tuple:
+    """(subtotal, IVA, total) que imprime el ticket: los de la venta, tal cual.
+
+    `approve_return` (app/crud/returns.py) reescribe los tres al neto cada vez
+    que aprueba una devolucion, asi que el ticket NO vuelve a restar lo
+    devuelto. Nunca negativos: un ticket no cobra en contra.
+    """
+    def _f(valor) -> float:
+        try:
+            return max(float(valor or 0), 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+    return _f(sale.subtotal), _f(sale.tax_amount), _f(sale.total_amount)
+
+
+def _importe_remanente(line, qty_orig: float, qty_rem: float, unit_price: float) -> float:
+    """Importe de lo que queda de una partida tras devolver parte: la fraccion
+    de `total_line` (lo cobrado, con descuento). Sin `total_line` legible cae a
+    `qty * unit_price`, el calculo anterior."""
+    try:
+        total_linea = float(line.total_line)
+    except (TypeError, ValueError):
+        total_linea = None
+    if total_linea is None or qty_orig <= 0:
+        return qty_rem * unit_price
+    return round(total_linea * qty_rem / qty_orig, 2)
+
+
 def _fmt_pct(pct) -> "Optional[str]":
     """'3.5', '2.75', '3'. Sin ceros de relleno.
 
@@ -304,22 +332,24 @@ class PosPrinter:
                 raw += self._product_line(qty_val, line.description or "Articulo", unit_price, total_val)
 
         # Inline returns: "- DEVUELTO Nx ITEM      -monto"
-        total_returned = 0.0
         if returns:
             for ret in returns:
                 for item in ret.items:
                     r_qty = float(item.quantity)
                     r_amt = float(item.refund_amount)
-                    total_returned += r_amt
                     p_name = _describe_variant(item.variant) if item.variant else "Producto"
                     raw += self._return_line(r_qty, p_name, r_amt)
 
         raw += sep
 
         # --- 3. TOTALS ---
-        net_total = float(sale.total_amount) - total_returned
-        net_subtotal = float(sale.subtotal) * (net_total / float(sale.total_amount)) if float(sale.total_amount) > 0 else float(sale.subtotal)
-        net_tax = float(sale.tax_amount) * (net_total / float(sale.total_amount)) if float(sale.total_amount) > 0 else float(sale.tax_amount)
+        # Los totales de la venta YA son netos: `approve_return`
+        # (app/crud/returns.py) reescribe subtotal / IVA / total al aprobar
+        # cada devolucion. Restar aqui otra vez lo devuelto lo descontaba dos
+        # veces: 2 x 500 con una pieza devuelta reimprimia TOTAL 0.00, y una
+        # venta devuelta completa salia en negativo. Los renglones "DEVUELTO"
+        # de arriba explican la diferencia entre las partidas y el total.
+        net_subtotal, net_tax, net_total = _totales_netos(sale)
 
         raw += self._total_line("SUBTOTAL", net_subtotal)
         raw += self._total_line("IVA", net_tax)
@@ -820,7 +850,6 @@ class PosPrinter:
 
         # --- Products (only remaining) ---
         raw += self.CMD["LEFT"] + sep
-        new_subtotal = 0.0
         detallado = _estilo_detallado(organization)
         for line in sale.lines:
             qty_orig = float(line.quantity)
@@ -829,32 +858,24 @@ class PosPrinter:
             if qty_rem <= 0:
                 continue
             unit_price = float(line.unit_price)
-            line_total = qty_rem * unit_price
-            new_subtotal += line_total
+            # Se prorratea `total_line` (lo cobrado por la partida, ya con su
+            # descuento), igual que `create_return` calcula el reembolso;
+            # `qty * unit_price` ignoraba `discount_percent` e imprimia la
+            # pieza que se quedo a precio de lista.
+            line_total = _importe_remanente(line, qty_orig, qty_rem, unit_price)
             if detallado:
                 raw += self._product_lines_detailed(qty_rem, line, unit_price, line_total)
             else:
                 raw += self._product_line(qty_rem, line.description or "Articulo", unit_price, line_total)
         raw += sep
 
-        # --- Recomputed totals ---
-        # IVA: fuente única (app/services/tax.py). `new_subtotal` viene de sumar
-        # `qty * unit_price`, que es neto o bruto según el modo de precio de la
-        # organización; sumarle el IVA encima en modo "precio con IVA incluido"
-        # inflaba el ticket reemitido ~16% (auditoría Rmazh §3).
-        from app.services.tax import compute_line_tax, effective_tax_rate, resolve_org_tax_mode
-
-        tasa_pct = effective_tax_rate(sale.subtotal, sale.tax_amount) * Decimal("100")
-        totales = compute_line_tax(
-            line_gross=new_subtotal,
-            tax_rate=tasa_pct,
-            has_iva=True,
-            price_includes_tax=resolve_org_tax_mode(organization),
-            requires_invoice=True,
-        )
-        new_subtotal = float(totales.subtotal)
-        new_tax = float(totales.tax)
-        new_final = float(totales.total)
+        # --- Totales ---
+        # Los mismos que guarda la venta: `approve_return` ya los dejo netos
+        # (subtotal / IVA / total) con el prorrateo de app/services/tax.py, y
+        # son los que ven el historial, el corte y los reportes. Recalcularlos
+        # aqui desde `qty * unit_price` ignoraba los descuentos (por partida y
+        # global) y el ticket reemitido no cuadraba con lo cobrado.
+        new_subtotal, new_tax, new_final = _totales_netos(sale)
 
         raw += self._total_line("SUBTOTAL", new_subtotal)
         raw += self._total_line("IVA", new_tax)
