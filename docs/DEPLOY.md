@@ -45,6 +45,15 @@ Pasos (todos por SSH con una llave de despliegue dedicada, secretos `IONOS_SSH_K
 Sin estos dos últimos pasos "se desplegó" sería un acto de fe — ya pasó que el build no
 tomaba y el contenedor seguía con la imagen vieja sin avisar.
 
+### Atlas ONE WMS (estáticos, sin corte)
+
+`wms.atlasone.com.mx` se publica con el job `deploy-wms`: construye
+`frontend/dist-wms/` y lo deja en `/srv/wms/releases/<sha>` con el enlace
+`/srv/wms/actual`. No reinicia nada. Un push que solo toca archivos de WMS
+(`frontend/wms/`, `frontend/src/wms/`, `frontend/vite.wms.config.ts`) **no**
+ejecuta `deploy-ionos` (job `cambios`). Montaje del servidor y medición del
+corte de la app (9–14 s por despliegue): [`docs/infra/wms-subdominio.md`](infra/wms-subdominio.md).
+
 ## 2. La imagen
 
 `Dockerfile` en la raíz del repo (multi-stage):

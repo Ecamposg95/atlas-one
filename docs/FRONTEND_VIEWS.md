@@ -339,6 +339,7 @@ Las vistas marcadas 📱 se adaptan a teléfono con el kit de `components/ui/` (
 - **Datos/API:** `conteosApi.reporte` (`GET /api/inventory/counts/{id}/report`), `conteosApi.aplicar` (`POST .../apply`).
 
 ### `/bodega` — Bodega 📱
+- **También en `wms.atlasone.com.mx`:** segunda entrada del frontend (`frontend/wms/index.html` → `src/wms/WmsApp.tsx`) con su login y solo estas dos rutas; se publica aparte (`docs/infra/wms-subdominio.md`).
 - **Archivo:** `pages/bodega/Bodega.tsx`; reglas puras (etiquetas, botones por estado y rol, validación de renglones) en `pages/bodega/documento.ts` con pruebas en `pages/bodega/__tests__/documento.test.ts`.
 - **Responsivo:** kit `ui/` (`CabeceraPagina`, `BarraFiltros`, `Modal`); tabla en escritorio y `TarjetaFila` bajo 768 (`useEsTelefono`). Solo tokens `dax-*`. Está en `PAGINAS` de `responsivoOla2.test.ts`.
 - **Propósito:** Lo que hay en una ubicación y sus entradas y salidas. Pestañas (en la URL, `?tab=`): **Existencias** (buscador por nombre, SKU o código de barras; existencia, apartado y disponible; sin costos ni precios), **Movimientos** (filtros por tipo, estado y fechas; la fila abre el documento) y, solo administrador, dueño y gerente, **Autorizaciones** (salidas pendientes, con contador). «Entrada» crea un borrador de entrada de proveedor; «Salida» pregunta el tipo (merma, devolución a proveedor, uso interno) y crea el borrador.

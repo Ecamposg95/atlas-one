@@ -111,19 +111,59 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      # Atlas ONE WMS se construye aparte (frontend/vite.wms.config.ts).
+      - name: Build WMS
+        working-directory: frontend
+        run: npm run build:wms
+
       # Ruta crítica login → POS (entrada + modulepreload + POS-*.js) contra
       # frontend/presupuesto_bundle.json. Solo biblioteca estándar: este job no
       # instala requirements.txt y ubuntu-latest trae python3.
       - name: Presupuesto de descarga de la ruta crítica
         run: python3 scripts/presupuesto_bundle.py --dist frontend/dist --presupuesto frontend/presupuesto_bundle.json
 
+  cambios:
+    name: Qué cambió
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    outputs:
+      app: ${{ steps.revisar.outputs.app }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Un empujón que SOLO toca Atlas ONE WMS no redespliega la app (ni
+      # reinicia el contenedor, ~10 s de corte): WMS son archivos estáticos y
+      # los publica `deploy-wms`. Ante cualquier duda (sin commit anterior,
+      # diff vacío, error de git) la respuesta es `true`: se despliega la app.
+      - name: ¿Hay que desplegar la app?
+        id: revisar
+        env:
+          ANTES: ${{ github.event.before }}
+        run: |
+          APP=true
+          if git cat-file -e "${ANTES}^{commit}" 2>/dev/null; then
+            ARCHIVOS=$(git diff --name-only "$ANTES" "$GITHUB_SHA" 2>/dev/null || true)
+            # Sin tubería a propósito: con `pipefail`, un grep -q que sale pronto
+            # haría fallar la tubería y este `!` diría "solo WMS" por error.
+            if [ -n "$ARCHIVOS" ] && ! grep -qvE '^(frontend/wms/|frontend/src/wms/|frontend/vite\.wms\.config\.ts$)' <<< "$ARCHIVOS"; then
+              APP=false
+            fi
+            printf '%s\n' "$ARCHIVOS"
+          fi
+          echo "app=$APP" >> "$GITHUB_OUTPUT"
+          echo "Desplegar la app: $APP"
+
   deploy-ionos:
     name: Deploy a IONOS
     runs-on: ubuntu-latest
     # Solo al aterrizar en main, y solo si TODO lo anterior pasó. El despliegue
     # es el último eslabón, no un paso en paralelo con las pruebas.
-    needs: [backend-tests, frontend-tests, frontend-typecheck, frontend-build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend-tests, frontend-tests, frontend-typecheck, frontend-build, cambios]
+    # `cambios.app` es false solo cuando el empujón toca únicamente Atlas ONE WMS.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.cambios.outputs.app == 'true'
     # Un solo despliegue a la vez. Dos empujones seguidos no pueden pisarse a
     # mitad de construcción; el segundo espera en vez de cancelar al primero.
     concurrency:
@@ -209,3 +249,83 @@ jobs:
           done
           test "$CODIGO" = "200" || { echo "La API no respondió 200 (último: $CODIGO)"; exit 1; }
           echo "API respondiendo"
+
+  deploy-wms:
+    name: Deploy WMS (estáticos)
+    runs-on: ubuntu-latest
+    # Atlas ONE WMS (wms.atlasone.com.mx): archivos estáticos que sirve Caddy.
+    # No toca el contenedor de la app ni la base: publicar no tiene corte.
+    # Montaje del servidor (DNS, Caddy): docs/infra/wms-subdominio.md
+    needs: [backend-tests, frontend-tests, frontend-typecheck, frontend-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: deploy-wms
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Construir WMS
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build:wms
+          echo "${{ github.sha }}" > dist-wms/version.txt
+
+      - name: Configurar el acceso SSH
+        env:
+          LLAVE: ${{ secrets.IONOS_SSH_KEY }}
+          HOSTS_CONOCIDOS: ${{ secrets.IONOS_KNOWN_HOSTS }}
+        run: |
+          test -n "$LLAVE" || { echo "Falta el secreto IONOS_SSH_KEY"; exit 1; }
+          test -n "$HOSTS_CONOCIDOS" || { echo "Falta el secreto IONOS_KNOWN_HOSTS"; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$LLAVE" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$HOSTS_CONOCIDOS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Publicar
+        env:
+          DESTINO: root@${{ secrets.IONOS_HOST }}
+          VERSION: ${{ github.sha }}
+        run: |
+          # Cada versión en su carpeta y un enlace `actual` que cambia de un
+          # golpe (mv -T): nadie recibe media versión. /srv/wms no se reemplaza
+          # nunca (Caddy la tiene montada). Se conservan las 3 últimas: quien
+          # traía la página abierta sigue encontrando sus archivos, y volver
+          # atrás es reapuntar el enlace.
+          tar -C frontend/dist-wms -cf - . \
+            | ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$DESTINO" "
+                set -e
+                mkdir -p /srv/wms/releases/$VERSION
+                tar -x -C /srv/wms/releases/$VERSION
+                chmod -R a+rX /srv/wms
+                ln -sfn releases/$VERSION /srv/wms/actual.nuevo
+                mv -T /srv/wms/actual.nuevo /srv/wms/actual
+                cd /srv/wms/releases && ls -1t | tail -n +4 | xargs -r rm -rf
+              "
+
+      - name: Verificar la versión publicada
+        env:
+          DESTINO: root@${{ secrets.IONOS_HOST }}
+        run: |
+          EN_DISCO=$(ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$DESTINO" 'cat /srv/wms/actual/version.txt')
+          test "$EN_DISCO" = "${{ github.sha }}" || { echo "En disco quedó '$EN_DISCO'"; exit 1; }
+          echo "WMS en disco: $EN_DISCO"
+          # Por https solo avisa: mientras el DNS o la ruta de Caddy no existan
+          # (docs/infra/wms-subdominio.md) esto no puede responder.
+          SERVIDA=$(curl -s -m 15 https://wms.atlasone.com.mx/version.txt || true)
+          if [ "$SERVIDA" = "${{ github.sha }}" ]; then
+            echo "WMS servido por https: $SERVIDA"
+          else
+            echo "::warning::wms.atlasone.com.mx todavía no sirve esta versión (respondió: '${SERVIDA:0:60}')"
+          fi
