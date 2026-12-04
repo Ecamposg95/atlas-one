@@ -48,6 +48,10 @@ Volver a la versión anterior: `ln -sfn releases/<sha anterior> /srv/wms/actual.
 
 ### Alta inicial (una sola vez, a mano)
 
+**Estado 2026-12-04:** los pasos 2 y 3 ya están hechos en el servidor (respaldos
+`Caddyfile.bak-20261204-wms` y `docker-compose.yml.bak-20261204-wms` en
+`/srv/caddy/`; recrear Caddy cortó menos de 2 s). Falta el paso 1 (DNS).
+
 Hasta que estos tres pasos existan, `deploy-wms` publica en disco y deja un
 aviso amarillo «todavía no sirve esta versión»; no falla.
 
@@ -58,7 +62,7 @@ aviso amarillo «todavía no sirve esta versión»; no falla.
    Ojo: reiniciar Caddy corta unos segundos a TODOS los sitios del servidor
    (`ionos-vps.md`); hazlo fuera de horario de tienda.
 3. **Ruta en el `Caddyfile`** (el destino de `reverse_proxy` es el mismo que ya
-   usa el bloque de `app.atlasone.com.mx`; cópialo de ahí):
+   usa el bloque de `app.atlasone.com.mx`):
 
    ```caddyfile
    wms.atlasone.com.mx {
@@ -67,15 +71,19 @@ aviso amarillo «todavía no sirve esta versión»; no falla.
        # La API y los archivos del backend (favicon, fotos) son los de la app.
        @backend path /api/* /static/* /health
        handle @backend {
-           reverse_proxy <mismo destino que app.atlasone.com.mx>
+           reverse_proxy atlas-one-prod:8000
+       }
+
+       # Archivos con hash: no cambian nunca. Si falta uno, 404 (no el index).
+       handle /assets/* {
+           root * /srv/wms/actual
+           header Cache-Control "public, max-age=31536000, immutable"
+           file_server
        }
 
        handle {
            root * /srv/wms/actual
-           # Los archivos con hash no cambian nunca; el index siempre se revalida.
-           @assets path /assets/*
-           header @assets Cache-Control "public, max-age=31536000, immutable"
-           header /index.html Cache-Control "no-cache"
+           header Cache-Control "no-cache"
            try_files {path} /index.html
            file_server
        }
