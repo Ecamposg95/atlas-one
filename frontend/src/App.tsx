@@ -71,6 +71,9 @@ const CashHistory     = lazy(() => import('./pages/finance/CashHistory').then(m 
 // Inventory
 const Inventory       = lazy(() => import('./pages/inventory/Inventory').then(m => ({ default: m.Inventory })))
 const Logistics       = lazy(() => import('./pages/inventory/Logistics').then(m => ({ default: m.Logistics })))
+// Bodega: entradas y salidas con autorización (módulo `logistics`); inicio del bodeguero.
+const Bodega          = lazy(() => import('./pages/bodega/Bodega').then(m => ({ default: m.Bodega })))
+const DocumentoBodega = lazy(() => import('./pages/bodega/DocumentoBodega').then(m => ({ default: m.DocumentoBodega })))
 const Boxes           = lazy(() => import('./pages/inventory/Boxes').then(m => ({ default: m.Boxes })))
 const Products        = lazy(() => import('./pages/inventory/Products').then(m => ({ default: m.Products })))
 
@@ -192,6 +195,9 @@ function AtlasPOSGate({ children }: { children: React.ReactNode }) {
   if (user?.role === 'ADMINISTRADOR' || user?.role === 'DUEÑO') {
     return <Navigate to="/hq/operations" replace />
   }
+  // «Mi día» es de caja: al bodeguero el servidor le niega ventas y turno. Aquí cae
+  // también cuando `RequireRole` lo rebota de una pantalla que no es suya.
+  if (user?.role === 'BODEGUERO') return <Navigate to="/bodega" replace />
   return <>{children}</>
 }
 
@@ -329,6 +335,9 @@ export default function App() {
           <Route path="inventory/cargas" element={<RutaPorRol url="/inventory/cargas"><Suspense fallback={<PageLoader />}><Cargas /></Suspense></RutaPorRol>} />
           <Route path="inventory/cargas/:id" element={<RutaPorRol url="/inventory/cargas"><Suspense fallback={<PageLoader />}><CargaPlan /></Suspense></RutaPorRol>} />
           <Route path="inventory" element={<Suspense fallback={<PageLoader />}><Inventory /></Suspense>} />
+          {/* Bodega: existencias, movimientos y autorizaciones; el documento cuelga de la misma guarda. */}
+          <Route path="bodega" element={<RutaPorRol url="/bodega"><Suspense fallback={<PageLoader />}><Bodega /></Suspense></RutaPorRol>} />
+          <Route path="bodega/movimientos/:id" element={<RutaPorRol url="/bodega"><Suspense fallback={<PageLoader />}><DocumentoBodega /></Suspense></RutaPorRol>} />
           <Route path="logistics" element={<RutaPorRol url="/logistics"><Suspense fallback={<PageLoader />}><Logistics /></Suspense></RutaPorRol>} />
           <Route path="boxes"     element={<RutaPorRol url="/boxes"><Suspense fallback={<PageLoader />}><Boxes /></Suspense></RutaPorRol>} />
           <Route path="fotos" element={<RutaPorRol url="/fotos"><Suspense fallback={<PageLoader />}><FotosProductos /></Suspense></RutaPorRol>} />

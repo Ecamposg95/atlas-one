@@ -7,6 +7,7 @@ export const PAGINAS = [
   'core/Brands.tsx', 'core/Departments.tsx', 'core/Users.tsx', 'crm/Customers.tsx', 'crm/Cobranza.tsx', 'inventory/Inventory.tsx',
   'inventory/Products.tsx', 'inventory/cargas/Cargas.tsx', 'inventory/cargas/CargaPlan.tsx', 'hq/Inicio.tsx',
   'reports/Reportes.tsx', 'sales/SalesHistory.tsx', 'sales/Returns.tsx', 'sales/Vales.tsx', 'core/Sucursales.tsx', 'hq/HQValorInventario.tsx',
+  'bodega/Bodega.tsx', 'bodega/DocumentoBodega.tsx',
 ]
 /** Tienen tarjetas propias y no usan TarjetaFila (HQValorInventario las delega en `components/reports/DistribucionValor`). */
 export const SIN_TARJETA_FILA: string[] = ['hq/HQValorInventario.tsx', 'inventory/cargas/CargaPlan.tsx']

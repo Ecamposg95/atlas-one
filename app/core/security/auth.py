@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security.config import ALGORITHM, SECRET_KEY, oauth2_scheme
+from app.core.security.rol_confinado import exigir_ruta_permitida
 from app.models import User
 
 
@@ -51,6 +52,9 @@ async def get_current_user(
         raise credentials_exception
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Usuario inactivo")
+
+    # Roles confinados (bodeguero): fuera de su lista de rutas, 403.
+    exigir_ruta_permitida(user.role, request.method, request.url.path)
 
     request.state.ctx_id = ctx_id
     request.state.ctx_type = ctx_type

@@ -32,6 +32,8 @@ describe('navMovilPorRol', () => {
       '/mobile/dashboard', '/mobile/sales', '/mobile/query', '/mobile/profile',
     ])
     expect(navMovilPorRol('CLIENTE').map((i) => i.to)).toEqual(['/portal'])
+    // El bodeguero solo tiene Bodega: ni Perfil (expediente de RRHH) ni Consultar.
+    expect(navMovilPorRol('BODEGUERO').map((i) => i.to)).toEqual(['/bodega'])
     expect(navMovilPorRol(undefined).map((i) => i.to)).toEqual(['/', '/mobile/profile'])
   })
 })

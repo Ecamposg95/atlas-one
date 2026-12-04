@@ -30,6 +30,7 @@ describe('los enums que se ven en pantalla', () => {
   it('traducen el rol sin guiones bajos', () => {
     expect(rolUsuario('SOPORTE_OPERATIVO')).toBe('Soporte')
     expect(rolUsuario('CAJERO')).toBe('Cajero')
+    expect(rolUsuario('BODEGUERO')).toBe('Bodeguero')
   })
 })
 
@@ -58,7 +59,7 @@ describe('los diccionarios', () => {
       'TRANSFER_IN', 'TRANSFER_OUT', 'SALE_RETURN', 'RECIPE_CONSUMPTION',
     ]))
     expect(Object.keys(ROLES_USUARIO)).toEqual(expect.arrayContaining([
-      'ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO', 'VENDEDOR', 'SOPORTE_OPERATIVO',
+      'ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO', 'VENDEDOR', 'BODEGUERO', 'SOPORTE_OPERATIVO',
     ]))
   })
 

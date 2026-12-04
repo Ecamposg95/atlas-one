@@ -131,6 +131,13 @@ ATLAS_POS_ROLE_VIEWS = {
         "portal.html",
         "index.html",
     ],
+
+    Role.BODEGUERO: [
+        # Bodega: su pantalla vive solo en la SPA (/bodega); aquí no hereda
+        # ninguna vista de ventas, caja ni reportes.
+        "hr_me.html",
+        "index.html",
+    ],
 }
 
 # Context Requirements for Roles
@@ -141,6 +148,7 @@ ROLE_CONTEXT_REQUIREMENTS = {
     Role.CAJERO: "BRANCH",
     Role.VENDEDOR: "BRANCH",
     Role.SOPORTE_OPERATIVO: "MOBILE",
+    Role.BODEGUERO: "BRANCH",
 }
 
 # Nav group order for sidebar.

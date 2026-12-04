@@ -88,6 +88,7 @@ export const ROLES_USUARIO: Record<string, string> = {
   GERENTE: 'Gerente',
   CAJERO: 'Cajero',
   VENDEDOR: 'Vendedor',
+  BODEGUERO: 'Bodeguero',
   SOPORTE_OPERATIVO: 'Soporte',
   CLIENTE: 'Cliente',
 }

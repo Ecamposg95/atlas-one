@@ -23,6 +23,17 @@ describe('menú en modo básico', () => {
     expect(OCULTAS_BASICO_HQ).toContain('/inventory/conteos')
   })
 
+  it('Bodega no aparece en el menú básico de la dueña ni del gerente; la URL sigue abriendo', () => {
+    expect(OCULTAS_BASICO_HQ).toContain('/bodega')
+    expect(OCULTAS_BASICO_SUCURSAL).toContain('/bodega')
+    const conBodega = [...ATLAS_POS, 'logistics']
+    expect(menu('ADMINISTRADOR', 'basico', ULTRA, conBodega)).not.toContain('/bodega')
+    expect(menu('GERENTE', 'basico', ULTRA, conBodega)).not.toContain('/bodega')
+    expect(menu('ADMINISTRADOR', 'completo', ULTRA, conBodega)).toContain('/bodega')
+    expect(menu('GERENTE', 'completo', ULTRA, conBodega)).toContain('/bodega')
+    expect(rolesConAcceso('/bodega')).toEqual(expect.arrayContaining(['ADMINISTRADOR', 'GERENTE', 'BODEGUERO']))
+  })
+
   it('cajera: exactamente seis entradas (spec §4.1)', () => {
     expect([...menu('CAJERO', 'basico')].sort()).toEqual(
       ['/atlas-pos', '/cash-history', '/configuracion', '/pos', '/products', '/sales'],

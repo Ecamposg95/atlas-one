@@ -19,12 +19,13 @@ export const OCULTAS_BASICO_SUCURSAL: readonly string[] = [
   '/vales',               // gerente: el POS consulta el vale por código
   '/labels', '/mobile/query', '/customers', '/hr/me', '/inventory/cargas',
   '/reports', '/hq/valor-inventario',   // gerente
+  '/bodega',                            // gerente: la URL abre, el menú no la enseña
 ]
 
 /** Dueña: Inicio · Ventas · Corte · Productos · Reportes · Usuarios · Configuración. */
 export const OCULTAS_BASICO_HQ: readonly string[] = [
   '/departments', '/brands', '/labels', '/mobile/query',
-  '/customers', '/customers/cobranza', '/inventory', '/inventory/conteos', '/inventory/cargas',
+  '/customers', '/customers/cobranza', '/inventory', '/inventory/conteos', '/inventory/cargas', '/bodega',
   '/returns',                          // Ventas (/sales) devuelve por ticket; Productos (/products) ya se ve en básico
   '/vales',                            // va con Devoluciones: la URL abre, el menú no la enseña
   '/hq/valor-inventario',              // entra como tarjeta en el Inicio básico

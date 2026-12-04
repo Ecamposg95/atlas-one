@@ -48,6 +48,9 @@ Término → definición (y sinónimos/`identificador`).
 | **Botella** (`bar_bottle`) | Botella física de barra, controlada por volumen (ml). |
 | **Ledger de bar** (`bar_bottle_event`) | Registro inmutable de servidas/merma/reconteo; base del corte de turno y la varianza. |
 | **Varianza** (bar) | Delta de un reconteo = merma no registrada / sobre-servido (si todo se registró, un reconteo da 0). |
+| **Documento de bodega** (`movimientos_bodega`) | Entrada de proveedor o salida (merma, devolución a proveedor, uso interno) de una sucursal, con folio `BOD-…` y renglones. La salida no descuenta hasta que oficina la aprueba; mientras tanto sus piezas quedan **apartadas**. Código: `app/modules/bodegas/`. |
+| **Bodega central** | Sucursal `branch_type = WAREHOUSE` con `can_sell = False`; sus existencias son `stock_on_hand` como las de cualquier sucursal. |
+| **Rol confinado** | Rol que solo alcanza los prefijos de `/api/` de su lista (`app/core/security/rol_confinado.py`); hoy, `BODEGUERO`. |
 | **Cita** (`appointment`) | Reserva de un servicio con un profesional/recurso (`AppointmentStatus`). |
 | **Evento de dominio** (`event`, ver `SalesDocumentCreated`) | Hecho de negocio publicado al `EventBus`; desacopla módulos. |
 | **Outbox** (`event_outbox`) | Cola transaccional que garantiza la entrega de eventos (patrón outbox). |

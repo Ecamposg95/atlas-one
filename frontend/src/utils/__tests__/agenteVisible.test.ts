@@ -29,7 +29,7 @@ describe('agenteVisible: quién ve el botón del agente', () => {
   })
 
   it('roles sin agente (y sesión sin rol) no lo ven, ni en vista previa', () => {
-    for (const role of ['SOPORTE_OPERATIVO', 'CLIENTE', 'SUPERADMIN', '', null, undefined]) {
+    for (const role of ['BODEGUERO', 'SOPORTE_OPERATIVO', 'CLIENTE', 'SUPERADMIN', '', null, undefined]) {
       expect(agenteVisible({ ...base, role, previa: true }), String(role)).toBe(false)
     }
   })

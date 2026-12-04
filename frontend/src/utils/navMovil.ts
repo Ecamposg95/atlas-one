@@ -32,6 +32,10 @@ export function navMovilPorRol(rol?: string | null, preset?: string | null, modu
         { label: 'Vender', icon: 'fa-cash-register', to: '/pos' },
         PERFIL,
       ]
+    case 'BODEGUERO':
+      // Solo tiene Bodega (armazón de escritorio, responsivo). Sin «Perfil»: el
+      // expediente es de Recursos Humanos y el servidor se lo niega.
+      return [{ label: 'Bodega', icon: 'fa-warehouse', to: '/bodega' }]
     case 'SOPORTE_OPERATIVO':
       return [
         { label: 'Inicio', icon: 'fa-house', to: '/mobile/dashboard' },

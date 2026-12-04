@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
  * la lista (la segunda prueba lo exige).
  */
 const raiz = resolve(__dirname, '..')
-const CARPETAS = ['pages/hq', 'pages/home', 'pages/finance', 'pages/sales', 'pages/inventory', 'pages/core',
+const CARPETAS = ['pages/bodega', 'pages/hq', 'pages/home', 'pages/finance', 'pages/sales', 'pages/inventory', 'pages/core',
   'pages/reports', 'components/reports', 'components/graficas']
 const PROHIBIDAS = /(?<![\w-])(?:text-white|text-slate-\d{2,3}|bg-slate-\d{2,3}|border-slate-\d{2,3})(?![\w-])|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/
 /** Cualquier color de la paleta de Tailwind (los archivos de esta fase no usan ninguno). */

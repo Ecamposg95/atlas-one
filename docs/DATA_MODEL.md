@@ -108,6 +108,17 @@ mismo orden que ya existía, con el PIN como primer intento.
 
 `MovementType`{PURCHASE_IN,SALE_OUT,ADJUSTMENT_IN/OUT,TRANSFER_IN/OUT,SALE_RETURN,RECIPE_CONSUMPTION}.
 
+## Bodegas (`modules/bodegas/models.py`)
+| Tabla | PK | Propósito |
+|---|---|---|
+| `movimientos_bodega` | Int | Documento de entrada, salida o traspaso: `folio` (`BOD-000001`, UNIQUE `(organization_id, folio)`), `tipo` y `estado` (String + constantes), `branch_id` (dónde ocurre; origen en un traspaso), `destino_branch_id` (traspaso), `motivo`, `proveedor`, `notas`, `creado_por_user_id`, `created_at`, `enviado_at`/`enviado_por_user_id` (se pidió autorización), `resuelto_at`/`resuelto_por_user_id`/`nota_resolucion` (aprobó, rechazó, aplicó o canceló) + `organization_id` |
+| `movimientos_bodega_lineas` | Int | Renglón: `movimiento_id`, `variant_id` (`String(36)`), `cantidad` `Numeric(10,2)`, `costo_unitario` (informativo, solo entradas), `cantidad_recibida` y `resolucion` (traspaso, fase 2) + `organization_id` |
+
+- Tipos: `ENTRADA_PROVEEDOR`, `MERMA`, `DEVOLUCION_PROVEEDOR`, `USO_INTERNO` (fase 1); `TRASPASO`, `INTERNO` (reservados). Estados: `BORRADOR`, `PENDIENTE`, `APROBADA`, `RECHAZADA`, `APLICADA`, `CANCELADA`; `EN_TRANSITO`, `RECIBIDO`, `CON_DIFERENCIA` (reservados).
+- **No es existencia.** `stock_on_hand` sigue siendo la única existencia; el documento solo la mueve al aplicar una entrada o aprobar una salida, y deja en `inventory_movements` un renglón `ADJUSTMENT_IN/OUT` con `reference = folio`. No se agregaron valores a `MovementType`.
+- **Apartado** no es una columna: es la suma de renglones de documentos `PENDIENTE` de la sucursal (`bodegas.services.apartado`).
+- Tablas nuevas: las crea `create_all`. El rol `BODEGUERO` sí necesita migración: `railway_init.py::asegurar_valores_de_rol` agrega al tipo `role` de Postgres los valores que falten.
+
 ## Conteos de inventario (`modules/conteos/models.py`)
 | Tabla | PK | Propósito |
 |---|---|---|
