@@ -15,6 +15,8 @@ export function rutaInicioPorRol(
     return '/hq/operations'
   }
   if (rol === 'SOPORTE_OPERATIVO') return '/mobile/dashboard'
+  // El bodeguero solo tiene Bodega: el servidor le responde 403 en ventas, caja y reportes.
+  if (rol === 'BODEGUERO') return '/bodega'
   if (rol === 'CLIENTE') return '/portal'
   return '/atlas-pos'
 }

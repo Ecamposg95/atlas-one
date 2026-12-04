@@ -329,6 +329,24 @@ Fase A1: consultas por rol, sin escrituras y sin streaming. Roles con agente: CA
 
 El modelo solo recibe las herramientas del rol y el servidor rechaza cualquier otra. Organización y sucursal salen de la sesión; solo ADMINISTRADOR y DUEÑO pueden nombrar una sucursal. Cada llamada al modelo deja fila en `ai_llamadas` (rol, tarea `consulta`, modelo, tokens).
 
+## Bodegas — `/api/bodegas`
+Entradas y salidas de una ubicación (cualquier sucursal; una bodega central es una sucursal `WAREHOUSE` que no vende) como documentos con folio y renglones. Entran ADMINISTRADOR, DUEÑO, GERENTE y BODEGUERO con el módulo `logistics` (o la clave vieja `warehouse`); el resto recibe **403**. BODEGUERO y GERENTE solo operan `users.branch_id`; ADMINISTRADOR y DUEÑO eligen `branch_id`. La existencia **solo** se mueve en `/aplicar` (entrada) y `/aprobar` (salida), bajo candado y por `aplicar_ajuste` (kardex `ADJUSTMENT_IN/OUT` con `reference = folio`). Un documento de otra organización o de otra sucursal (para quien no es admin/dueño) da **404**. Tablas en [`DATA_MODEL.md`](DATA_MODEL.md). Diseño: `docs/superpowers/specs/2026-12-03-bodegas-design.md`. Traspasos y bodega de tienda: fases 2 y 3, aún no expuestos.
+
+| Método | Ruta | Body / query | Respuesta | Reglas |
+|---|---|---|---|---|
+| GET | `/ubicaciones` | — | `[{id, nombre, tipo, vende}]` | Admin/dueño: todas las activas; los demás: la suya |
+| GET | `/existencias` | `branch_id?`, `q?`, `todas?`, `limit`, `offset` | `{total, items: [{variant_id, nombre, sku, barcode, talla, color, existencia, apartado, disponible}]}` | **Sin costos ni precios.** `apartado` = piezas en salidas `PENDIENTE`. `todas=true` busca en todo el catálogo (existencia 0 si ahí nunca hubo). 403 si la sucursal no es suya |
+| GET | `/pendientes` | — | `{salidas_por_aprobar}` | 0 para el bodeguero; el gerente cuenta solo su sucursal |
+| GET | `/movimientos` | `branch_id?`, `tipo?`, `estado?`, `desde?`, `hasta?` (día de México), `limit`, `offset` | `{total, items: [MovimientoRead]}` | Más reciente primero |
+| POST | `/movimientos` | `{tipo, branch_id?, motivo?, proveedor?, notas?, lineas: [{variant_id, cantidad, costo_unitario?}]}` | 201 `MovimientoDetalle` (`BORRADOR`, folio `BOD-000001` por organización) | Tipos: `ENTRADA_PROVEEDOR`, `MERMA`, `DEVOLUCION_PROVEEDOR`, `USO_INTERNO` (422 en `TRASPASO`/`INTERNO`: siguiente versión). Renglones repetidos se suman. 422 si una variante no es de la organización. El costo solo se guarda en entradas capturadas por oficina |
+| GET | `/movimientos/{id}` | — | `MovimientoDetalle` (`lineas` con `existencia` actual mientras está `BORRADOR` o `PENDIENTE`; `costo_unitario` solo para oficina) | — |
+| PUT | `/movimientos/{id}` | `{motivo?, proveedor?, notas?, lineas?}` | `MovimientoDetalle` | Solo `BORRADOR` (409). `lineas` reemplaza los renglones |
+| DELETE | `/movimientos/{id}` | — | `MovimientoDetalle` (`CANCELADA`) | Solo `BORRADOR` (409) |
+| POST | `/movimientos/{id}/aplicar` | — | `MovimientoDetalle` (`APLICADA`) | Solo entrada de proveedor en `BORRADOR` con renglones. Suma la existencia; crea la fila de `stock_on_hand` si no existía. Repetir → 409 |
+| POST | `/movimientos/{id}/solicitar` | — | `MovimientoDetalle` (`PENDIENTE`) | Solo salidas. 422 sin motivo, sin renglones o si pide más que lo disponible (existencia − apartado de otros documentos). **No descuenta**; aparta |
+| POST | `/movimientos/{id}/aprobar` | `{nota?}` | `MovimientoDetalle` (`APROBADA`) | ADMINISTRADOR, DUEÑO o GERENTE (403). El gerente no aprueba lo que él capturó. **409** si ya no alcanza la existencia (el documento sigue `PENDIENTE`) o si no está pendiente. Aquí se descuenta |
+| POST | `/movimientos/{id}/rechazar` | `{nota}` (obligatoria) | `MovimientoDetalle` (`RECHAZADA`) | Mismos roles. Libera lo apartado |
+
 ## Conteos — `/api/inventory/counts`
 Conteo físico de una sucursal (y opcionalmente un departamento) con escáner. Solo ADMINISTRADOR/DUEÑO (403 al resto); el módulo `inventory` solo decide si el ítem Conteo aparece en el menú. Todo se filtra por organización: un conteo o línea de otra org da **404**. El conteo **nunca toca `stock_on_hand`**: lee la existencia y la congela al cerrar. Tablas en [`DATA_MODEL.md`](DATA_MODEL.md). Diseño: `docs/superpowers/specs/2026-10-22-conteo-inventario-design.md`.
 

@@ -95,7 +95,7 @@ describe('los grupos del menú', () => {
     expect(grupo('Operación')).toEqual(['/hq/operations', '/hq/reports-hub', '/hq/valor-inventario'])
     expect(grupo('Ventas')).toEqual(['/sales', '/returns', '/vales', '/cash-history', '/quotes', '/quotes/new', '/seguimiento'])
     expect(grupo('Catálogo')).toEqual(['/products', '/fotos', '/departments', '/brands', '/labels'])
-    expect(grupo('Inventario')).toEqual(['/inventory', '/inventory/conteos', '/inventory/cargas', '/mobile/query', '/logistics', '/boxes'])
+    expect(grupo('Inventario')).toEqual(['/inventory', '/inventory/conteos', '/inventory/cargas', '/mobile/query', '/bodega', '/logistics', '/boxes'])
     expect(grupo('Compras')).toEqual(['/purchases', '/expenses'])
     expect(grupo('Clientes')).toEqual(['/customers', '/appointments', '/commissions', '/memberships'])
     expect(grupo('Restaurante')).toEqual(['/menu', '/tables', '/mobile/comanda', '/kitchen', '/recipes', '/meseros', '/bar/bottles'])
@@ -112,6 +112,29 @@ describe('los grupos del menú', () => {
     expect(ALL_NAV.filter((n) => n.label === 'Inventario')).toHaveLength(1)
     expect(rolesConAcceso('/inventory')).toEqual(expect.arrayContaining(['ADMINISTRADOR', 'DUEÑO']))
     expect(rolesConAcceso('/returns')).toEqual(expect.arrayContaining(['ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO']))
+  })
+
+  it('Bodega cuelga de logistics y la ven administrador, dueño, gerente y bodeguero; la cajera no', () => {
+    const conBodega = [...BOUTIQUE, 'logistics']
+    expect(ALL_NAV.find((n) => n.url === '/bodega')).toMatchObject({ label: 'Bodega', module: 'logistics', icon: 'fa-warehouse' })
+    for (const rol of ['ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'BODEGUERO'] as const) {
+      expect(menu(rol, conBodega), rol).toContain('/bodega')
+      expect(menu(rol, BOUTIQUE), rol).not.toContain('/bodega')
+    }
+    expect(menu('CAJERO', conBodega)).not.toContain('/bodega')
+    expect(menu('VENDEDOR', conBodega)).not.toContain('/bodega')
+    expect(rolesConAcceso('/bodega').sort()).toEqual(['ADMINISTRADOR', 'BODEGUERO', 'DUEÑO', 'GERENTE'])
+    // El gerente usa el menú de sucursal: ahí Bodega va en Inventario, no en «Más».
+    expect(BRANCH_NAV_GROUPS.find((g) => g.urls.includes('/bodega'))?.header).toBe('Inventario')
+    expect(routeTitle('/bodega/movimientos/12')).toBe('Bodega')
+  })
+
+  it('el bodeguero solo tiene Bodega: ni ventas, ni caja, ni reportes, ni expediente', () => {
+    expect(ROLE_ROUTES.BODEGUERO).toEqual(['/bodega'])
+    expect(menu('BODEGUERO', [])).toEqual(['/bodega']) // también mientras los módulos no cargan
+    for (const u of ['/pos', '/sales', '/cash-history', '/reports', '/customers', '/products', '/inventory', '/hr/me', '/atlas-pos']) {
+      expect(rolesConAcceso(u), u).not.toContain('BODEGUERO')
+    }
   })
 
   it('la cajera encuentra Clientes en su propio grupo, no en «Más»', () => {

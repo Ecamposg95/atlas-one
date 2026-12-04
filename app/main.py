@@ -267,6 +267,7 @@ from app.modules.kitchen.router      import router as kitchen_router
 from app.modules.labels.router       import router as labels_router
 # Conteo físico con escáner (2026-10-22) — sesiones por departamento, solo reporte
 from app.modules.conteos.router      import router as conteos_router
+from app.modules.bodegas.router      import router as bodegas_router
 # Cargar mercancía con IA (2026-11-14) — PDF/planilla → plan → catálogo
 from app.modules.cargas.router       import router as cargas_router
 # Canal «Tienda en línea» (2026-11) — configuración del canal
@@ -293,6 +294,7 @@ app.include_router(bar_router,          prefix="/api/bar",          tags=["Bar l
 app.include_router(kitchen_router,      prefix="/api/kitchen",      tags=["Cocina / KDS"])
 app.include_router(labels_router,       prefix="/api/labels",       tags=["Etiquetas"])
 app.include_router(conteos_router,      prefix="/api/inventory/counts", tags=["Conteos"])
+app.include_router(bodegas_router,      prefix="/api/bodegas",      tags=["Bodegas"])
 app.include_router(cargas_router,       prefix="/api/cargas",       tags=["Cargas de mercancía"])
 app.include_router(canal_config_router, prefix="/api/canal",        tags=["Canal tienda en línea"])
 # Cobro de suscripciones (megaplan F3): lo que Atlas le cobra a cada tienda.

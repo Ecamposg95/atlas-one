@@ -498,6 +498,26 @@ def rellenar_payments_cash_session(motor):
     return rellenados, pendientes
 
 
+def asegurar_valores_de_rol(engine) -> int:
+    """Agrega al tipo `role` de Postgres los valores del enum `Role` que falten.
+
+    `ADD VALUE` no corre dentro de una transacción → AUTOCOMMIT. Si la base no
+    es Postgres o el tipo no existe (columna de texto), no hace nada. Devuelve
+    cuántos valores revisó."""
+    from sqlalchemy import text
+    from app.models.users import Role
+    if engine.dialect.name != "postgresql":
+        return 0
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        if not conn.execute(text("SELECT 1 FROM pg_type WHERE typname = 'role'")).first():
+            print("  RAILWAY_INIT: tipo `role` no encontrado; no se sincronizan roles")
+            return 0
+        for member in Role:
+            conn.execute(text(f"ALTER TYPE role ADD VALUE IF NOT EXISTS '{member.value}'"))
+    print(f"  ✓ role enum synced ({len(list(Role))} values)")
+    return len(list(Role))
+
+
 def run_migrations():
     """Run incremental column migrations (idempotent)."""
     print("\n🔄 Running column migrations...")
@@ -516,6 +536,11 @@ def run_migrations():
                 f"ALTER TYPE industrytype ADD VALUE IF NOT EXISTS '{member.value}'"
             ))
     print(f"  ✓ industrytype enum synced ({len(list(IndustryType))} values)")
+
+    # Mismo caso para `role` (users.role, `create_type=False`): un rol nuevo en
+    # el enum de Python —BODEGUERO, 2026-12-03— no existe en el tipo de Postgres
+    # hasta agregarlo, y el primer INSERT con ese rol truena. Idempotente.
+    asegurar_valores_de_rol(engine)
 
     # Track 1 — Un pago nunca queda huérfano, pero SÍ puede no tener venta.
     # La version anterior ponia `sales_document_id` en NOT NULL para que ningun

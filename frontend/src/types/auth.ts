@@ -4,6 +4,7 @@ export type Role =
   | 'GERENTE'
   | 'CAJERO'
   | 'VENDEDOR'
+  | 'BODEGUERO'
   | 'SOPORTE_OPERATIVO'
   | 'CLIENTE'
 

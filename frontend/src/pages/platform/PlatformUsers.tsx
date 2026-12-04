@@ -9,7 +9,7 @@ import { StatusBadge } from '../../components/platform/StatusBadge'
 import { SideDrawer } from '../../components/platform/SideDrawer'
 import { ConfirmModal } from '../../components/platform/ConfirmModal'
 
-const ROLES = ['ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO', 'VENDEDOR', 'SOPORTE_OPERATIVO', 'CLIENTE']
+const ROLES = ['ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO', 'VENDEDOR', 'BODEGUERO', 'SOPORTE_OPERATIVO', 'CLIENTE']
 
 type FormState = {
   username: string
@@ -168,7 +168,7 @@ export function PlatformUsers() {
   }, [users])
 
   const rolesSummary = useMemo(() => {
-    const order = ['ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO', 'VENDEDOR']
+    const order = ['ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO', 'VENDEDOR', 'BODEGUERO']
     const parts = order
       .filter((r) => roleCounts[r])
       .map((r) => `${r === 'ADMINISTRADOR' ? 'ADMIN' : r}: ${roleCounts[r]}`)

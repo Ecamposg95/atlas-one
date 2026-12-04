@@ -21,7 +21,7 @@ export const BRANCH_NAV_GROUPS: { header: string; urls: string[] }[] = [
   { header: 'Restaurante',   urls: ['/menu', '/tables', '/mobile/comanda', '/kitchen', '/bar/bottles'] },
   { header: 'Mi turno',      urls: ['/cash-history', '/sales'] },
   { header: 'Clientes',      urls: ['/customers'] },
-  { header: 'Inventario',    urls: ['/products', '/fotos', '/mobile/query', '/labels'] },
+  { header: 'Inventario',    urls: ['/products', '/fotos', '/mobile/query', '/labels', '/bodega'] },
   { header: 'Reportes',      urls: ['/reports', '/hq/valor-inventario', '/meseros'] },
   { header: 'Sistema',       urls: ['/configuracion'] },
 ]
@@ -35,7 +35,7 @@ export const HQ_NAV_GROUPS: { header: string; urls: string[] }[] = [
   { header: 'Operación',    urls: ['/hq/operations', '/hq/reports-hub', '/hq/valor-inventario'] },
   { header: 'Ventas',       urls: ['/sales', '/returns', '/vales', '/cash-history', '/quotes', '/quotes/new', '/seguimiento'] },
   { header: 'Catálogo',     urls: ['/products', '/fotos', '/departments', '/brands', '/labels'] },
-  { header: 'Inventario',   urls: ['/inventory', '/inventory/conteos', '/inventory/cargas', '/mobile/query', '/logistics', '/boxes'] },
+  { header: 'Inventario',   urls: ['/inventory', '/inventory/conteos', '/inventory/cargas', '/mobile/query', '/bodega', '/logistics', '/boxes'] },
   { header: 'Compras',      urls: ['/purchases', '/expenses'] },
   { header: 'Clientes',     urls: ['/customers', '/appointments', '/commissions', '/memberships'] },
   { header: 'Restaurante',  urls: ['/menu', '/tables', '/mobile/comanda', '/kitchen', '/recipes', '/meseros', '/bar/bottles'] },
@@ -67,6 +67,8 @@ export const ALL_NAV: NavItem[] = [
   // Fotos desde el teléfono para la tienda en línea: solo donde el canal está encendido.
   { label: 'Fotos',             short: 'FOT', icon: 'fa-camera',              url: '/fotos',            group: 'hq',   sort: 3.5, module: 'tienda_en_linea' },
   { label: 'Etiquetas',         short: 'ETQ', icon: 'fa-tag',                 url: '/labels',           group: 'hq',   sort: 13.6, module: 'labels' },
+  // Bodega (2026-12-03): entradas de proveedor y salidas con autorización. Es la única pantalla del bodeguero.
+  { label: 'Bodega',            short: 'BDG', icon: 'fa-warehouse',           url: '/bodega',           group: 'hq',   sort: 14, module: 'logistics' },
   { label: 'Logística',         short: 'LOG', icon: 'fa-truck-loading',       url: '/logistics',        group: 'hq',   sort: 15, module: 'logistics' },
   { label: 'Cajas y contenedores', short: 'CJA', icon: 'fa-box-open',         url: '/boxes',            group: 'hq',   sort: 16, module: 'logistics' },
   { label: 'Clientes',          short: 'CRM', icon: 'fa-address-book',        url: '/customers',        group: 'hq',   sort: 17, module: 'crm' },
@@ -119,14 +121,17 @@ export const ROLE_ROUTES: Record<Role, string[]> = {
   // admin, no en la de quien está en el mostrador, y hubo que mover ventas a
   // mano por eso. El backend sigue aceptando al admin en `create_sale` (se usa
   // para capturar ventas históricas por API); esto es solo la navegación.
-  ADMINISTRADOR:    ['/mobile/query','/fotos','/sales','/returns','/vales','/products','/inventory','/inventory/cargas','/configuracion','/labels','/mobile/owner','/cash-history','/hq/operations','/hq/reports-hub','/hq/valor-inventario','/inventory/conteos','/departments','/users','/customers','/customers/cobranza','/brands','/hr','/hr/me','/logistics','/boxes','/quotes','/quotes/new','/seguimiento','/purchases','/expenses','/appointments','/commissions','/memberships','/recipes','/ai','/tables','/kitchen','/meseros','/bar/bottles','/menu','/mobile/comanda'],
-  DUEÑO:            ['/mobile/query','/fotos','/pos','/sales','/returns','/vales','/products','/inventory','/inventory/cargas','/configuracion','/labels','/mobile/owner','/cash-history','/hq/operations','/hq/reports-hub','/hq/valor-inventario','/inventory/conteos','/customers','/customers/cobranza','/hr/me','/logistics','/boxes','/quotes','/quotes/new','/seguimiento','/purchases','/expenses','/appointments','/commissions','/memberships','/recipes','/ai','/tables','/kitchen','/meseros','/bar/bottles','/menu','/mobile/comanda'],
-  GERENTE:          ['/mobile/query','/fotos','/labels','/inventory/cargas','/configuracion','/cash-history','/reports','/hq/valor-inventario','/hr/me','/products','/pos','/sales','/customers','/customers/cobranza','/returns','/vales','/atlas-pos','/tables','/kitchen','/recipes','/meseros','/bar/bottles','/menu','/mobile/comanda'],
+  ADMINISTRADOR:    ['/mobile/query','/fotos','/sales','/returns','/vales','/products','/inventory','/inventory/cargas','/configuracion','/labels','/mobile/owner','/cash-history','/hq/operations','/hq/reports-hub','/hq/valor-inventario','/inventory/conteos','/departments','/users','/customers','/customers/cobranza','/brands','/hr','/hr/me','/bodega','/logistics','/boxes','/quotes','/quotes/new','/seguimiento','/purchases','/expenses','/appointments','/commissions','/memberships','/recipes','/ai','/tables','/kitchen','/meseros','/bar/bottles','/menu','/mobile/comanda'],
+  DUEÑO:            ['/mobile/query','/fotos','/pos','/sales','/returns','/vales','/products','/inventory','/inventory/cargas','/configuracion','/labels','/mobile/owner','/cash-history','/hq/operations','/hq/reports-hub','/hq/valor-inventario','/inventory/conteos','/customers','/customers/cobranza','/hr/me','/bodega','/logistics','/boxes','/quotes','/quotes/new','/seguimiento','/purchases','/expenses','/appointments','/commissions','/memberships','/recipes','/ai','/tables','/kitchen','/meseros','/bar/bottles','/menu','/mobile/comanda'],
+  GERENTE:          ['/mobile/query','/fotos','/labels','/inventory/cargas','/configuracion','/cash-history','/reports','/hq/valor-inventario','/hr/me','/products','/pos','/sales','/customers','/customers/cobranza','/returns','/vales','/atlas-pos','/bodega','/tables','/kitchen','/recipes','/meseros','/bar/bottles','/menu','/mobile/comanda'],
   CAJERO:           ['/mobile/query','/fotos','/labels','/pos','/cash-history','/hr/me','/products','/configuracion','/sales','/customers','/returns','/atlas-pos','/tables','/kitchen','/bar/bottles','/menu','/mobile/comanda'],
   // Vendedor (2026-11-20): rol de mostrador con menú corto. Usa el mismo armazón
   // responsivo que la cajera, ya no el móvil de cotizaciones. No edita catálogo,
   // pero sí toma fotos y publica producto por producto desde /fotos.
   VENDEDOR:         ['/fotos','/atlas-pos','/pos','/sales','/cash-history','/customers','/products'],
+  // Bodeguero (2026-12-03): solo Bodega. El servidor le niega (403) ventas, caja, reportes,
+  // clientes y el expediente, así que no hay otra pantalla que ofrecerle.
+  BODEGUERO:        ['/bodega'],
   SOPORTE_OPERATIVO:['/mobile/dashboard','/mobile/query','/mobile/profile','/hr/me','/atlas-pos'],
   CLIENTE:          ['/portal'],
 }

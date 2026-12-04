@@ -14,7 +14,7 @@ import { CabeceraPagina } from '../../components/ui/CabeceraPagina'
 import { ListaTarjetas } from '../../components/ui/ListaTarjetas'
 import { TarjetaFila } from '../../components/ui/TarjetaFila'
 
-const ROLES = ['ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO', 'VENDEDOR', 'SOPORTE_OPERATIVO']
+const ROLES = ['ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO', 'VENDEDOR', 'BODEGUERO', 'SOPORTE_OPERATIVO']
 // Solo estos roles pueden autorizar una reimpresión desde el POS (mismo
 // conjunto que ROLES_GERENCIALES en app/services/reprint_auth.py): en
 // cualquier otro rol el PIN se guardaría sin servir para nada.

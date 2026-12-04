@@ -34,6 +34,7 @@ class Role(str, enum.Enum):
     VENDEDOR = "VENDEDOR"
     SOPORTE_OPERATIVO = "SOPORTE_OPERATIVO"
     CLIENTE = "CLIENTE"
+    BODEGUERO = "BODEGUERO"   # opera su bodega: sin ventas, caja ni costos (2026-12-03)
 
 
 class PlatformRole(str, enum.Enum):

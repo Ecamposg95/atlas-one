@@ -16,6 +16,11 @@ describe('rutaInicioPorRol', () => {
     expect(rutaInicioPorRol('ADMINISTRADOR', false, 'ATLAS_ONE_RETAIL')).toBe('/home')
   })
 
+  it('el BODEGUERO entra directo a Bodega, en teléfono y en escritorio, con cualquier giro', () => {
+    expect(rutaInicioPorRol('BODEGUERO', false)).toBe('/bodega')
+    expect(rutaInicioPorRol('BODEGUERO', true, 'ATLAS_ONE_RETAIL')).toBe('/bodega')
+  })
+
   it('los demas roles no cambian', () => {
     expect(rutaInicioPorRol('VENDEDOR', true)).toBe('/atlas-pos')
     expect(rutaInicioPorRol('SOPORTE_OPERATIVO', false)).toBe('/mobile/dashboard')
