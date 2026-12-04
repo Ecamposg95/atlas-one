@@ -155,3 +155,6 @@ app/static/branch_logos/*
 
 # Worktrees locales de git (uno por plan en ejecución)
 .worktrees/
+
+# Atlas ONE WMS (build aparte, ver frontend/vite.wms.config.ts)
+frontend/dist-wms/

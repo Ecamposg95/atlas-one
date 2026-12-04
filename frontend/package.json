@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "dev:wms": "vite --config vite.wms.config.ts",
+    "build:wms": "tsc && vite build --config vite.wms.config.ts",
     "preview": "vite preview",
     "test": "vitest run"
   },
