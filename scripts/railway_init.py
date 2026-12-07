@@ -195,6 +195,9 @@ COLUMN_MIGRATIONS = [
     ("sale_returns", "autorizacion", "ALTER TABLE sale_returns ADD COLUMN autorizacion VARCHAR;"),
     ("sale_returns", "destino", "ALTER TABLE sale_returns ADD COLUMN destino VARCHAR;"),
     ("sale_returns", "vale_id", "ALTER TABLE sale_returns ADD COLUMN vale_id VARCHAR(36);"),
+    # Traspasos de bodega 2026-12-06: quien conto lo recibido (la tabla ya existe en prod).
+    ("movimientos_bodega", "recibido_at", "ALTER TABLE movimientos_bodega ADD COLUMN recibido_at TIMESTAMPTZ;"),
+    ("movimientos_bodega", "recibido_por_user_id", "ALTER TABLE movimientos_bodega ADD COLUMN recibido_por_user_id INTEGER REFERENCES users(id);"),
     # CRM (2026-11-24): tipo de cliente, cumpleaños, negocio y campos propios.
     ("customers", "tipo", "ALTER TABLE customers ADD COLUMN tipo VARCHAR NOT NULL DEFAULT 'MENUDEO';"),
     ("customers", "birthday", "ALTER TABLE customers ADD COLUMN birthday DATE;"),

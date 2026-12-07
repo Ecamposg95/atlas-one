@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import {
-  bodegasApi, type Existencia, type ExistenciasPagina, type Movimiento, type MovimientosPagina,
-  type TipoMovimiento, type Ubicacion,
+  bodegasApi, type Bitacora, type Existencia, type ExistenciasPagina, type Movimiento, type MovimientosPagina,
+  type Pendientes, type RenglonBitacora, type TipoMovimiento, type Ubicacion,
 } from '../../api/bodegas'
 import { Badge } from '../../components/ui/Badge'
 import { BarraFiltros, ParFechas } from '../../components/ui/BarraFiltros'
@@ -24,9 +24,10 @@ import {
 } from './documento'
 
 /**
- * Bodega (`/bodega`, 2026-12-03): lo que hay en una ubicación, sus entradas y
- * salidas, y —para oficina— las salidas que esperan autorización. Es la
- * pantalla de inicio del bodeguero.
+ * Bodega (`/bodega`, 2026-12-03): lo que hay en una ubicación, sus entradas,
+ * salidas y traspasos, lo que viene en camino («Por recibir»), la bitácora del
+ * día en tarjetas (la hoja de papel de la bodega) y —para oficina— lo que
+ * espera autorización o aclaración. Es la pantalla de inicio del bodeguero.
  *
  * El servidor confina: bodeguero y gerente solo ven su sucursal; administrador
  * y dueño eligen ubicación (se recuerda en el dispositivo). Aquí no hay costos
@@ -37,7 +38,13 @@ import {
 const CLAVE_UBICACION = 'atlas_bodega_ubicacion'
 const POR_PAGINA = 50
 
-type Pestana = 'existencias' | 'movimientos' | 'autorizaciones'
+type Pestana = 'existencias' | 'movimientos' | 'recibir' | 'bitacora' | 'autorizaciones'
+/** Qué lista de documentos se pide: el historial, lo que viene en camino o lo que espera a oficina. */
+type Bandeja = 'historial' | 'recibir' | 'autorizar'
+const SIN_PENDIENTES: Pendientes = { salidas_por_aprobar: 0, diferencias_por_resolver: 0, por_recibir: 0 }
+
+/** Hoy en México, AAAA-MM-DD (el servidor corta el día con esa zona). */
+const hoyMx = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
 
 const detalle = (err: unknown, respaldo: string) =>
   errorDetailText((err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail, respaldo)
@@ -208,13 +215,13 @@ function Existencias({ ubicacionId, esTelefono }: { ubicacionId: number; esTelef
 
 // ── Movimientos y autorizaciones ─────────────────────────────────────────────
 /**
- * Lista de documentos. `soloPendientes` es la bandeja de Autorizaciones: sin
- * filtros y sin ubicación (oficina ve todo lo que le toca autorizar; al
- * gerente el servidor ya lo limita a su sucursal).
+ * Lista de documentos. Las bandejas «recibir» y «autorizar» van sin filtros y
+ * sin ubicación: cada quien ve lo que le toca (al gerente y al bodeguero el
+ * servidor ya los limita a su sucursal).
  */
-function Movimientos({ ubicacionId, soloPendientes, muestraUbicacion, esTelefono, onTotal }: {
+function Movimientos({ ubicacionId, bandeja, muestraUbicacion, esTelefono, onTotal }: {
   ubicacionId: number | null
-  soloPendientes: boolean
+  bandeja: Bandeja
   muestraUbicacion: boolean
   esTelefono: boolean
   onTotal?: (total: number) => void
@@ -233,6 +240,7 @@ function Movimientos({ ubicacionId, soloPendientes, muestraUbicacion, esTelefono
   const avisarTotal = useRef(onTotal)
   useEffect(() => { avisarTotal.current = onTotal }, [onTotal])
 
+  const soloPendientes = bandeja !== 'historial'
   const fechasAlReves = !!desde && !!hasta && desde > hasta
 
   useEffect(() => {
@@ -240,8 +248,8 @@ function Movimientos({ ubicacionId, soloPendientes, muestraUbicacion, esTelefono
     const mio = ++pedido.current
     setCargando(true)
     setError(null)
-    const filtros = soloPendientes
-      ? { estado: 'PENDIENTE', limit: POR_PAGINA, offset }
+    const filtros = bandeja === 'autorizar' ? { por_autorizar: true, limit: POR_PAGINA, offset }
+      : bandeja === 'recibir' ? { por_recibir: true, limit: POR_PAGINA, offset }
       : {
           branch_id: ubicacionId ?? undefined, tipo: tipo || undefined, estado: estado || undefined,
           desde: desde || undefined, hasta: hasta || undefined, limit: POR_PAGINA, offset,
@@ -258,16 +266,18 @@ function Movimientos({ ubicacionId, soloPendientes, muestraUbicacion, esTelefono
         setError(detalle(err, 'No se pudieron cargar los movimientos. Vuelve a intentar en unos segundos.'))
       })
       .finally(() => { if (mio === pedido.current) setCargando(false) })
-  }, [soloPendientes, ubicacionId, tipo, estado, desde, hasta, offset, intento, fechasAlReves])
+  }, [bandeja, ubicacionId, tipo, estado, desde, hasta, offset, intento, fechasAlReves])
 
   const cambiar = (fijar: (v: string) => void) => (v: string) => { fijar(v); setOffset(0) }
   const abrir = (m: Movimiento) => navigate(`/bodega/movimientos/${m.id}`)
   const items = datos?.items ?? []
   const hayFiltros = !!(tipo || estado || desde || hasta)
-  const textoVacio = soloPendientes
-    ? 'No hay salidas por autorizar'
+  const textoVacio = bandeja === 'autorizar' ? 'No hay nada por autorizar ni por aclarar'
+    : bandeja === 'recibir' ? 'No viene ningún traspaso en camino'
     : hayFiltros ? 'Ningún movimiento coincide con los filtros' : 'Todavía no hay movimientos'
   const insignia = (m: Movimiento) => <Badge variant={varianteEstado(m.estado)}>{etiquetaEstado(m.estado)}</Badge>
+  /** De dónde a dónde va un traspaso; vacío para lo demás. */
+  const ruta = (m: Movimiento) => (m.tipo === 'TRASPASO' ? `${m.ubicacion} → ${m.destino ?? 'sin destino'}` : '')
 
   return (
     <div className="space-y-4">
@@ -307,7 +317,7 @@ function Movimientos({ ubicacionId, soloPendientes, muestraUbicacion, esTelefono
             <TarjetaFila
               key={m.id}
               titulo={<span className="font-mono">{m.folio}</span>}
-              subtitulo={[etiquetaTipo(m.tipo), muestraUbicacion ? m.ubicacion : null].filter(Boolean).join(' · ')}
+              subtitulo={[etiquetaTipo(m.tipo), ruta(m) || (muestraUbicacion ? m.ubicacion : null)].filter(Boolean).join(' · ')}
               estado={insignia(m)}
               datos={[
                 { etiqueta: 'Piezas', valor: cantidadTexto(m.piezas) },
@@ -348,6 +358,7 @@ function Movimientos({ ubicacionId, soloPendientes, muestraUbicacion, esTelefono
                       </td>
                       <td className="text-sm text-dax-text">
                         {etiquetaTipo(m.tipo)}
+                        {ruta(m) && <span className="block text-xs text-dax-muted">{ruta(m)}</span>}
                         {soloPendientes && m.motivo && <span className="block text-xs text-dax-muted">{m.motivo}</span>}
                       </td>
                       <td>{insignia(m)}</td>
@@ -372,6 +383,121 @@ function Movimientos({ ubicacionId, soloPendientes, muestraUbicacion, esTelefono
   )
 }
 
+// ── Bitácora del día ─────────────────────────────────────────────────────────
+function ColumnaBitacora({ titulo, renglones, total, vacio }: {
+  titulo: string; renglones: RenglonBitacora[]; total: string; vacio: string
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-2 px-3 py-2 rounded-lg bg-dax-elevated">
+        <h4 className="text-xs font-semibold tracking-wide uppercase text-dax-text">{titulo}</h4>
+        <span className="text-sm font-semibold text-dax-text">{cantidadTexto(total)}</span>
+      </div>
+      {renglones.length === 0 ? <p className="px-3 py-3 text-xs text-dax-faint">{vacio}</p> : (
+        <ul>
+          {renglones.map((r, i) => (
+            <li key={`${r.movimiento_id}-${i}`} className="border-b border-dax-border-dim last:border-b-0">
+              <Link to={`/bodega/movimientos/${r.movimiento_id}`}
+                className="flex items-start justify-between gap-3 px-3 py-2 min-h-[44px] hover:bg-dax-elevated transition-colors">
+                <span className="min-w-0">
+                  <span className="block text-sm text-dax-text">{r.nombre}</span>
+                  <span className="block text-xs text-dax-muted">{r.concepto} · <span className="font-mono">{r.folio}</span></span>
+                </span>
+                <span className="text-sm font-medium text-dax-text whitespace-nowrap">{cantidadTexto(r.cantidad)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/**
+ * La hoja de papel de la bodega: una tarjeta por tienda con la que hubo
+ * traspaso y una por persona de bodega, con lo que entró y lo que salió ese
+ * día. Solo cuenta lo que ya movió existencia.
+ */
+function BitacoraDia({ ubicacionId }: { ubicacionId: number }) {
+  const [fecha, setFecha] = useState(hoyMx)
+  const [datos, setDatos] = useState<Bitacora | null>(null)
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [intento, setIntento] = useState(0)
+
+  useEffect(() => {
+    if (!fecha) return
+    const control = new AbortController()
+    setCargando(true)
+    setError(null)
+    bodegasApi.bitacora({ branch_id: ubicacionId, fecha }, control.signal)
+      .then((d) => { setDatos(d); setCargando(false) })
+      .catch((err) => {
+        if (control.signal.aborted) return
+        setDatos(null)
+        setError(detalle(err, 'No se pudo cargar la bitácora. Vuelve a intentar en unos segundos.'))
+        setCargando(false)
+      })
+    return () => control.abort()
+  }, [ubicacionId, fecha, intento])
+
+  const tarjetas = datos?.tarjetas ?? []
+  const esHoy = fecha === hoyMx()
+
+  return (
+    <div className="space-y-4">
+      <BarraFiltros
+        accion={!esHoy ? (
+          <button type="button" className="dax-btn-ghost text-xs" onClick={() => setFecha(hoyMx())}>Hoy</button>
+        ) : undefined}
+      >
+        <input type="date" aria-label="Día de la bitácora" value={fecha} max={hoyMx()}
+          onChange={(e) => setFecha(e.target.value || hoyMx())} className="dax-input w-44 text-sm min-h-[44px]" />
+      </BarraFiltros>
+
+      {error && !cargando ? <AvisoError texto={error} onReintentar={() => setIntento((n) => n + 1)} />
+        : cargando ? <Spinner text="Cargando..." />
+        : tarjetas.length === 0 ? (
+          <DaxCard padding={false}>
+            <div className="p-12 text-center text-dax-faint">
+              {esHoy ? 'Hoy todavía no entra ni sale mercancía' : 'Ese día no entró ni salió mercancía'}
+            </div>
+          </DaxCard>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 max-w-md">
+              <DaxCard>
+                <p className="text-xs text-dax-muted">Entraron</p>
+                <p className="text-2xl font-semibold text-dax-text">{cantidadTexto(datos?.total_entradas)}</p>
+              </DaxCard>
+              <DaxCard>
+                <p className="text-xs text-dax-muted">Salieron</p>
+                <p className="text-2xl font-semibold text-dax-text">{cantidadTexto(datos?.total_salidas)}</p>
+              </DaxCard>
+            </div>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              {tarjetas.map((t) => (
+                <DaxCard key={t.clave}>
+                  <div className="flex items-baseline justify-between gap-3 mb-3">
+                    <h3 className="text-base font-semibold text-dax-text">{t.titulo}</h3>
+                    <span className="text-xs text-dax-muted whitespace-nowrap">{t.subtitulo}</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <ColumnaBitacora titulo="Entradas" renglones={t.entradas} total={t.total_entradas} vacio="Sin entradas" />
+                    <ColumnaBitacora titulo="Salidas" renglones={t.salidas} total={t.total_salidas} vacio="Sin salidas" />
+                  </div>
+                </DaxCard>
+              ))}
+            </div>
+            <p className="text-xs text-dax-faint">
+              Solo aparece lo que ya movió existencia: un borrador o una salida sin autorizar no cuentan.
+            </p>
+          </>
+        )}
+    </div>
+  )
+}
+
 // ── Pantalla ─────────────────────────────────────────────────────────────────
 export function Bodega() {
   const navigate = useNavigate()
@@ -383,13 +509,13 @@ export function Bodega() {
   const [ubicaciones, setUbicaciones] = useState<Ubicacion[] | null>(null)
   const [errorUbicaciones, setErrorUbicaciones] = useState<string | null>(null)
   const [ubicacionId, setUbicacionId] = useState<number | null>(null)
-  const [pendientes, setPendientes] = useState(0)
+  const [pendientes, setPendientes] = useState<Pendientes>(SIN_PENDIENTES)
   const [eligeSalida, setEligeSalida] = useState(false)
   const [creando, setCreando] = useState(false)
 
   // La pestaña vive en la URL para que «atrás» desde un documento regrese a donde estabas.
   const pedida = params.get('tab')
-  const pestana: Pestana = pedida === 'movimientos' ? 'movimientos'
+  const pestana: Pestana = pedida === 'movimientos' || pedida === 'recibir' || pedida === 'bitacora' ? pedida
     : pedida === 'autorizaciones' && oficina ? 'autorizaciones' : 'existencias'
   const irA = (p: Pestana) => setParams(p === 'existencias' ? {} : { tab: p }, { replace: true })
 
@@ -410,13 +536,13 @@ export function Bodega() {
 
   useEffect(() => { void cargarUbicaciones() }, [cargarUbicaciones])
 
-  // Contador de la pestaña Autorizaciones. Si falla, la pestaña sale sin número.
+  // Contadores de «Por recibir» y «Autorizaciones». Si fallan, las pestañas salen sin número.
+  // Se vuelven a pedir al cambiar de pestaña: recibir o autorizar en un documento los mueve.
   useEffect(() => {
-    if (!oficina) return
     let vigente = true
-    bodegasApi.pendientes().then((n) => { if (vigente) setPendientes(n) }).catch(() => { /* sin contador */ })
+    bodegasApi.pendientes().then((p) => { if (vigente) setPendientes(p) }).catch(() => { /* sin contador */ })
     return () => { vigente = false }
-  }, [oficina])
+  }, [pestana])
 
   const elegirUbicacion = (id: number) => { setUbicacionId(id); guardarUbicacion(id) }
 
@@ -441,21 +567,29 @@ export function Bodega() {
     return tipo && !u.nombre.toLowerCase().includes(tipo.toLowerCase()) ? `${u.nombre} · ${tipo}` : u.nombre
   }
 
-  const pestanas: { clave: Pestana; rotulo: string; aviso?: number }[] = [
+  const porAutorizar = pendientes.salidas_por_aprobar + pendientes.diferencias_por_resolver
+  const pestanas: { clave: Pestana; rotulo: string; aviso?: number; queAvisa?: string }[] = [
     { clave: 'existencias', rotulo: 'Existencias' },
     { clave: 'movimientos', rotulo: 'Movimientos' },
-    ...(oficina ? [{ clave: 'autorizaciones' as const, rotulo: 'Autorizaciones', aviso: pendientes }] : []),
+    { clave: 'recibir', rotulo: 'Por recibir', aviso: pendientes.por_recibir, queAvisa: 'por recibir' },
+    { clave: 'bitacora', rotulo: 'Bitácora' },
+    ...(oficina ? [{ clave: 'autorizaciones' as const, rotulo: 'Autorizaciones', aviso: porAutorizar, queAvisa: 'por autorizar' }] : []),
   ]
 
   return (
     <div className="space-y-5">
       <CabeceraPagina
         titulo={<h1 className="dax-titulo-pagina">Bodega</h1>}
-        descripcion={actual && !variasUbicaciones ? rotuloUbicacion(actual) : 'Lo que hay, lo que entra y lo que sale.'}
+        descripcion={actual && !variasUbicaciones ? rotuloUbicacion(actual) : 'Lo que hay, lo que entra, lo que sale y lo que va en camino.'}
         acciones={ubicacionId ? (
-          <button type="button" onClick={() => setEligeSalida(true)} disabled={creando} className="dax-btn-secondary text-sm">
-            <i className="fa-solid fa-minus" aria-hidden="true" /> Salida
-          </button>
+          <>
+            <button type="button" onClick={() => crear('TRASPASO')} disabled={creando} className="dax-btn-secondary text-sm">
+              <i className="fa-solid fa-truck" aria-hidden="true" /> Traspaso
+            </button>
+            <button type="button" onClick={() => setEligeSalida(true)} disabled={creando} className="dax-btn-secondary text-sm">
+              <i className="fa-solid fa-minus" aria-hidden="true" /> Salida
+            </button>
+          </>
         ) : undefined}
         accionPrincipal={ubicacionId ? (
           <button type="button" onClick={() => crear('ENTRADA_PROVEEDOR')} disabled={creando} className="dax-btn-primary text-sm justify-center">
@@ -504,7 +638,7 @@ export function Bodega() {
                   {p.rotulo}
                   {!!p.aviso && (
                     <span className="ml-2 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold bg-dax-accent text-dax-on-accent"
-                      aria-label={`${p.aviso} por autorizar`}>
+                      aria-label={`${p.aviso} ${p.queAvisa ?? ''}`}>
                       {p.aviso > 99 ? '99+' : p.aviso}
                     </span>
                   )}
@@ -518,12 +652,18 @@ export function Bodega() {
               <Existencias ubicacionId={ubicacionId} esTelefono={esTelefono} />
             )}
             {pestana === 'movimientos' && (
-              <Movimientos key="movimientos" ubicacionId={ubicacionId} soloPendientes={false}
+              <Movimientos key="movimientos" ubicacionId={ubicacionId} bandeja="historial"
                 muestraUbicacion={false} esTelefono={esTelefono} />
             )}
+            {pestana === 'recibir' && (
+              <Movimientos key="recibir" ubicacionId={null} bandeja="recibir"
+                muestraUbicacion={false} esTelefono={esTelefono}
+                onTotal={(n) => setPendientes((p) => ({ ...p, por_recibir: n }))} />
+            )}
+            {pestana === 'bitacora' && ubicacionId && <BitacoraDia ubicacionId={ubicacionId} />}
             {pestana === 'autorizaciones' && (
-              <Movimientos key="autorizaciones" ubicacionId={null} soloPendientes
-                muestraUbicacion={variasUbicaciones} esTelefono={esTelefono} onTotal={setPendientes} />
+              <Movimientos key="autorizaciones" ubicacionId={null} bandeja="autorizar"
+                muestraUbicacion={variasUbicaciones} esTelefono={esTelefono} />
             )}
           </div>
         </>

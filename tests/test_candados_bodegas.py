@@ -37,6 +37,26 @@ def test_el_estado_se_decide_despues_del_candado():
         assert fuente.index("_con_candado(db,mov)") < fuente.index(guardia), fn.__name__
 
 
+def test_el_traspaso_toma_documento_y_existencias_con_candado():
+    orden = ".order_by(StockOnHand.id).with_for_update().populate_existing()"
+    assert orden in _fuente(services._candado_existencias)
+    for fn, guardia in ((services.enviar, "_exigir_borrador(mov)"),
+                        (services.recibir, "mov.estado!=EN_TRANSITO"),
+                        (services.resolver, "mov.estado!=CON_DIFERENCIA")):
+        fuente = _fuente(fn)
+        assert fuente.index("mov=_con_candado(db,mov)") < fuente.index(guardia), fn.__name__
+    assert "candado=True" in _fuente(services.enviar) and "candado=True" in _fuente(services.recibir)
+    # Resolver toca origen y destino: los toma juntos, en un solo orden.
+    assert "_candado_existencias(db,[mov.branch_id,mov.destino_branch_id],ids)" in _fuente(services.resolver)
+    assert ".with_for_update()" in _fuente(services._mover)
+
+
+def test_el_arranque_agrega_las_columnas_de_recepcion():
+    fuente = inspect.getsource(railway_init)
+    for col in ("recibido_at", "recibido_por_user_id"):
+        assert f'("movimientos_bodega", "{col}"' in fuente
+
+
 def test_el_arranque_agrega_el_rol_al_tipo_de_postgres():
     fuente = inspect.getsource(railway_init.asegurar_valores_de_rol)
     assert "ALTER TYPE role ADD VALUE IF NOT EXISTS" in fuente and "AUTOCOMMIT" in fuente

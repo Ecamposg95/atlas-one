@@ -26,7 +26,8 @@ INTERNO = "INTERNO"     # fase 3 (bodega <-> piso dentro de una tienda)
 
 TIPOS_SALIDA = (MERMA, DEVOLUCION_PROVEEDOR, USO_INTERNO)
 TIPOS_FASE_1 = (ENTRADA_PROVEEDOR, *TIPOS_SALIDA)
-TIPOS = (*TIPOS_FASE_1, TRASPASO, INTERNO)
+TIPOS_ACTIVOS = (*TIPOS_FASE_1, TRASPASO)   # lo que hoy se puede capturar
+TIPOS = (*TIPOS_ACTIVOS, INTERNO)
 
 BORRADOR = "BORRADOR"
 PENDIENTE = "PENDIENTE"        # salida esperando autorización: aparta piezas
@@ -34,9 +35,17 @@ APROBADA = "APROBADA"          # salida autorizada: ya descontó
 RECHAZADA = "RECHAZADA"
 APLICADA = "APLICADA"          # entrada de proveedor: ya sumó
 CANCELADA = "CANCELADA"
-EN_TRANSITO = "EN_TRANSITO"    # fase 2
-RECIBIDO = "RECIBIDO"          # fase 2
-CON_DIFERENCIA = "CON_DIFERENCIA"  # fase 2
+EN_TRANSITO = "EN_TRANSITO"    # traspaso: salió del origen, no es existencia de nadie
+RECIBIDO = "RECIBIDO"          # traspaso: llegó y no queda nada por aclarar
+CON_DIFERENCIA = "CON_DIFERENCIA"  # traspaso: lo recibido no coincide; falta resolver
+
+# Cómo se aclara un renglón de traspaso que no cuadró (`linea.resolucion`).
+RES_MERMA = "MERMA"                # faltó y se da de baja
+RES_REGRESO = "REGRESO"            # faltó porque nunca salió: vuelve al origen
+RES_ERROR_CONTEO = "ERROR_CONTEO"  # sí llegó (faltante) o sí salió de más (sobrante)
+RES_RECHAZO = "RECHAZO"            # sobrante que no se reconoce: no entra a ningún lado
+RESOLUCIONES_FALTANTE = (RES_MERMA, RES_REGRESO, RES_ERROR_CONTEO)
+RESOLUCIONES_SOBRANTE = (RES_ERROR_CONTEO, RES_RECHAZO)
 
 
 class MovimientoBodega(Base, TenantMixin):
@@ -62,7 +71,11 @@ class MovimientoBodega(Base, TenantMixin):
     # Salida: cuándo se pidió autorización. Traspaso: cuándo salió del origen.
     enviado_at = Column(DateTime(timezone=True), nullable=True)
     enviado_por_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    # Aprobación / rechazo / aplicación (y recepción del traspaso).
+    # Traspaso: quién contó lo que llegó y cuándo.
+    recibido_at = Column(DateTime(timezone=True), nullable=True)
+    recibido_por_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    # Aprobación / rechazo / aplicación; en un traspaso, cuándo quedó cerrado
+    # (al recibir si cuadró, o al resolver las diferencias).
     resuelto_at = Column(DateTime(timezone=True), nullable=True)
     resuelto_por_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     nota_resolucion = Column(String, nullable=True)
@@ -75,6 +88,7 @@ class MovimientoBodega(Base, TenantMixin):
     destino = relationship("Branch", foreign_keys=[destino_branch_id])
     creado_por = relationship("User", foreign_keys=[creado_por_user_id])
     enviado_por = relationship("User", foreign_keys=[enviado_por_user_id])
+    recibido_por = relationship("User", foreign_keys=[recibido_por_user_id])
     resuelto_por = relationship("User", foreign_keys=[resuelto_por_user_id])
 
 
@@ -86,8 +100,8 @@ class MovimientoBodegaLinea(Base, TenantMixin):
     variant_id = Column(String(36), ForeignKey("product_variants.id"), nullable=False, index=True)
     cantidad = Column(Numeric(10, 2), nullable=False)
     costo_unitario = Column(Numeric(10, 2), nullable=True)   # informativo; solo entrada
-    cantidad_recibida = Column(Numeric(10, 2), nullable=True)  # traspaso (fase 2)
-    resolucion = Column(String(16), nullable=True)             # traspaso con diferencia (fase 2)
+    cantidad_recibida = Column(Numeric(10, 2), nullable=True)  # traspaso: lo que contó el destino
+    resolucion = Column(String(16), nullable=True)             # traspaso con diferencia (RES_*)
 
     movimiento = relationship("MovimientoBodega", back_populates="lineas")
     variant = relationship("ProductVariant")

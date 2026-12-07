@@ -151,7 +151,7 @@ def test_folios_consecutivos_por_organizacion(client, org, escena):
 def test_validaciones_del_borrador(client, org, escena):
     e = escena
     assert _crear(client, org, e["bodeguero"], "INVENTADO", []).status_code == 422
-    r = _crear(client, org, e["bodeguero"], "TRASPASO", [])
+    r = _crear(client, org, e["bodeguero"], "INTERNO", [])   # bodega de tienda: fase 3
     assert r.status_code == 422 and "siguiente versión" in r.json()["detail"]
     r = _crear(client, org, e["bodeguero"], "MERMA", [{"variant_id": e["v"].id, "cantidad": 0}])
     assert r.status_code == 422
@@ -252,8 +252,8 @@ def test_pendiente_no_descuenta_pero_aparta(client, db, org, escena):
     b = _salida(client, org, e, cantidad=4)
     r = _accion(client, org, e["bodeguero"], b, "solicitar")
     assert r.status_code == 422 and "pides 4 y hay 3" in r.json()["detail"]
-    assert client.get("/api/bodegas/pendientes", headers=_h(e["admin"], org)).json() == {"salidas_por_aprobar": 1}
-    assert client.get("/api/bodegas/pendientes", headers=_h(e["bodeguero"], org)).json() == {"salidas_por_aprobar": 0}
+    assert client.get("/api/bodegas/pendientes", headers=_h(e["admin"], org)).json()["salidas_por_aprobar"] == 1
+    assert client.get("/api/bodegas/pendientes", headers=_h(e["bodeguero"], org)).json()["salidas_por_aprobar"] == 0
 
 
 def test_aprobar_descuenta_una_sola_vez(client, db, org, escena):

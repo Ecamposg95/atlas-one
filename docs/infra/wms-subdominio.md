@@ -48,6 +48,20 @@ Volver a la versión anterior: `ln -sfn releases/<sha anterior> /srv/wms/actual.
 
 ### Alta inicial (una sola vez, a mano)
 
+**Estado 2026-12-04:** los tres pasos están hechos y `https://wms.atlasone.com.mx`
+sirve con certificado de Let's Encrypt (respaldos `Caddyfile.bak-20261204-wms` y
+`docker-compose.yml.bak-20261204-wms` en `/srv/caddy/`; recrear Caddy cortó menos
+de 2 s). Si Caddy intentó el certificado antes de que existiera el DNS, un
+`caddy reload` normal no lo reintenta («config is unchanged»): usa
+`caddy reload --force`.
+
+**Subdominios reservados.** `pos`, `erp`, `crm`, `analytics`, `commerce`,
+`manufacturing`, `hcm` y `scm` ya tienen registro `A` (DNS only) y un bloque
+común en el `Caddyfile` que los manda a `app.atlasone.com.mx` con redirección
+**temporal** (respaldo `Caddyfile.bak-20261204-subdominios`). Al publicar un
+producto: saca su nombre de esa lista y dale su bloque propio, como el de `wms`.
+`financials` es un proyecto aparte (contenedor `financials`), no de este repo.
+
 Hasta que estos tres pasos existan, `deploy-wms` publica en disco y deja un
 aviso amarillo «todavía no sirve esta versión»; no falla.
 
@@ -58,7 +72,7 @@ aviso amarillo «todavía no sirve esta versión»; no falla.
    Ojo: reiniciar Caddy corta unos segundos a TODOS los sitios del servidor
    (`ionos-vps.md`); hazlo fuera de horario de tienda.
 3. **Ruta en el `Caddyfile`** (el destino de `reverse_proxy` es el mismo que ya
-   usa el bloque de `app.atlasone.com.mx`; cópialo de ahí):
+   usa el bloque de `app.atlasone.com.mx`):
 
    ```caddyfile
    wms.atlasone.com.mx {
@@ -67,15 +81,19 @@ aviso amarillo «todavía no sirve esta versión»; no falla.
        # La API y los archivos del backend (favicon, fotos) son los de la app.
        @backend path /api/* /static/* /health
        handle @backend {
-           reverse_proxy <mismo destino que app.atlasone.com.mx>
+           reverse_proxy atlas-one-prod:8000
+       }
+
+       # Archivos con hash: no cambian nunca. Si falta uno, 404 (no el index).
+       handle /assets/* {
+           root * /srv/wms/actual
+           header Cache-Control "public, max-age=31536000, immutable"
+           file_server
        }
 
        handle {
            root * /srv/wms/actual
-           # Los archivos con hash no cambian nunca; el index siempre se revalida.
-           @assets path /assets/*
-           header @assets Cache-Control "public, max-age=31536000, immutable"
-           header /index.html Cache-Control "no-cache"
+           header Cache-Control "no-cache"
            try_files {path} /index.html
            file_server
        }

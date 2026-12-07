@@ -1,5 +1,5 @@
 # app/modules/bodegas/router.py
-"""`/api/bodegas` — entradas y salidas de bodega con autorización.
+"""`/api/bodegas` — entradas, salidas con autorización y traspasos entre ubicaciones.
 
 Entran ADMINISTRADOR, DUEÑO, GERENTE y BODEGUERO con el módulo `logistics`
 (o la clave vieja `warehouse`). El router valida acceso y traduce; el
@@ -21,8 +21,8 @@ from app.core.tenant_context import get_current_active_organization
 from app.models import User
 from app.modules.bodegas import services
 from app.modules.bodegas.schemas import (
-    ExistenciasPagina, MovimientoDetalle, MovimientoIn, MovimientoPatch, MovimientosPagina,
-    Pendientes, ResolucionIn, UbicacionRead,
+    Bitacora, ExistenciasPagina, MovimientoDetalle, MovimientoIn, MovimientoPatch,
+    MovimientosPagina, Pendientes, RecepcionIn, ResolucionIn, ResolverIn, UbicacionRead,
 )
 
 router = APIRouter(dependencies=[Depends(require_module("logistics", "warehouse"))])
@@ -46,6 +46,29 @@ def ubicaciones(
     return [services.a_ubicacion(b) for b in services.ubicaciones_del_usuario(db, user, org_id)]
 
 
+@router.get("/destinos", response_model=List[UbicacionRead])
+def destinos(
+    db: Session = Depends(get_db),
+    user: User = Depends(_usuario),
+    org_id: int = Depends(get_current_active_organization),
+):
+    """A dónde se puede mandar un traspaso (todas las sucursales activas)."""
+    return [services.a_ubicacion(b) for b in services.destinos(db, org_id)]
+
+
+@router.get("/bitacora", response_model=Bitacora)
+def bitacora(
+    branch_id: Optional[int] = None,
+    fecha: Optional[date] = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(_usuario),
+    org_id: int = Depends(get_current_active_organization),
+):
+    """Entradas y salidas del día en tarjetas (por tienda y por persona de bodega)."""
+    ubicacion = services.exigir_ubicacion(db, user, org_id, branch_id)
+    return services.bitacora(db, org_id, ubicacion, fecha)
+
+
 @router.get("/existencias", response_model=ExistenciasPagina)
 def existencias(
     branch_id: Optional[int] = None,
@@ -67,7 +90,7 @@ def pendientes(
     user: User = Depends(_usuario),
     org_id: int = Depends(get_current_active_organization),
 ):
-    return Pendientes(salidas_por_aprobar=services.pendientes(db, user, org_id))
+    return services.pendientes(db, user, org_id)
 
 
 @router.get("/movimientos", response_model=MovimientosPagina)
@@ -77,6 +100,8 @@ def listar_movimientos(
     estado: Optional[str] = None,
     desde: Optional[date] = None,
     hasta: Optional[date] = None,
+    por_recibir: bool = False,
+    por_autorizar: bool = False,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -84,7 +109,8 @@ def listar_movimientos(
     org_id: int = Depends(get_current_active_organization),
 ):
     return services.listar(db, user, org_id, branch_id=branch_id, tipo=tipo, estado=estado,
-                           desde=desde, hasta=hasta, limit=limit, offset=offset)
+                           desde=desde, hasta=hasta, por_recibir=por_recibir,
+                           por_autorizar=por_autorizar, limit=limit, offset=offset)
 
 
 @router.post("/movimientos", response_model=MovimientoDetalle, status_code=201)
@@ -174,3 +200,38 @@ def rechazar_movimiento(
 ):
     mov = services.movimiento_o_404(db, user, org_id, mov_id)
     return _detalle(db, user, services.rechazar(db, mov, user, body.nota))
+
+
+@router.post("/movimientos/{mov_id}/enviar", response_model=MovimientoDetalle)
+def enviar_movimiento(
+    mov_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(_usuario),
+    org_id: int = Depends(get_current_active_organization),
+):
+    mov = services.movimiento_o_404(db, user, org_id, mov_id)
+    return _detalle(db, user, services.enviar(db, mov, user))
+
+
+@router.post("/movimientos/{mov_id}/recibir", response_model=MovimientoDetalle)
+def recibir_movimiento(
+    mov_id: int,
+    body: Optional[RecepcionIn] = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(_usuario),
+    org_id: int = Depends(get_current_active_organization),
+):
+    mov = services.movimiento_o_404(db, user, org_id, mov_id)
+    return _detalle(db, user, services.recibir(db, mov, user, body))
+
+
+@router.post("/movimientos/{mov_id}/resolver", response_model=MovimientoDetalle)
+def resolver_movimiento(
+    mov_id: int,
+    body: ResolverIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(_usuario),
+    org_id: int = Depends(get_current_active_organization),
+):
+    mov = services.movimiento_o_404(db, user, org_id, mov_id)
+    return _detalle(db, user, services.resolver(db, mov, user, body))
