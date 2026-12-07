@@ -48,9 +48,19 @@ Volver a la versión anterior: `ln -sfn releases/<sha anterior> /srv/wms/actual.
 
 ### Alta inicial (una sola vez, a mano)
 
-**Estado 2026-12-04:** los pasos 2 y 3 ya están hechos en el servidor (respaldos
-`Caddyfile.bak-20261204-wms` y `docker-compose.yml.bak-20261204-wms` en
-`/srv/caddy/`; recrear Caddy cortó menos de 2 s). Falta el paso 1 (DNS).
+**Estado 2026-12-04:** los tres pasos están hechos y `https://wms.atlasone.com.mx`
+sirve con certificado de Let's Encrypt (respaldos `Caddyfile.bak-20261204-wms` y
+`docker-compose.yml.bak-20261204-wms` en `/srv/caddy/`; recrear Caddy cortó menos
+de 2 s). Si Caddy intentó el certificado antes de que existiera el DNS, un
+`caddy reload` normal no lo reintenta («config is unchanged»): usa
+`caddy reload --force`.
+
+**Subdominios reservados.** `pos`, `erp`, `crm`, `analytics`, `commerce`,
+`manufacturing`, `hcm` y `scm` ya tienen registro `A` (DNS only) y un bloque
+común en el `Caddyfile` que los manda a `app.atlasone.com.mx` con redirección
+**temporal** (respaldo `Caddyfile.bak-20261204-subdominios`). Al publicar un
+producto: saca su nombre de esa lista y dale su bloque propio, como el de `wms`.
+`financials` es un proyecto aparte (contenedor `financials`), no de este repo.
 
 Hasta que estos tres pasos existan, `deploy-wms` publica en disco y deja un
 aviso amarillo «todavía no sirve esta versión»; no falla.
