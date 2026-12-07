@@ -1,5 +1,5 @@
 // frontend/src/pages/bodega/documento.ts
-import type { Existencia, LineaIn, LineaMovimiento } from '../../api/bodegas'
+import type { Existencia, LineaIn, LineaMovimiento, Resolucion } from '../../api/bodegas'
 
 /**
  * Reglas del documento de bodega, sin React ni red para poder probarlas.
@@ -15,6 +15,7 @@ export const TIPOS: Record<string, string> = {
   MERMA: 'Merma',
   DEVOLUCION_PROVEEDOR: 'Devolución a proveedor',
   USO_INTERNO: 'Uso interno',
+  TRASPASO: 'Traspaso',
 }
 
 /** Las salidas piden autorización; la entrada se aplica directo. */
@@ -34,6 +35,9 @@ export const ESTADOS: Record<string, string> = {
   RECHAZADA: 'Rechazada',
   APLICADA: 'Aplicada',
   CANCELADA: 'Cancelada',
+  EN_TRANSITO: 'En tránsito',
+  RECIBIDO: 'Recibido',
+  CON_DIFERENCIA: 'Con diferencia',
 }
 
 /** Un valor que este archivo no conoce se muestra legible, nunca vacío. */
@@ -51,10 +55,13 @@ export type VarianteEstado = 'green' | 'red' | 'yellow' | 'blue' | 'slate'
 /** Color del `Badge` del kit para cada estado. */
 export function varianteEstado(estado: string | null | undefined): VarianteEstado {
   switch (estado) {
-    case 'PENDIENTE': return 'yellow'
+    case 'PENDIENTE':
+    case 'EN_TRANSITO': return 'yellow'
     case 'APROBADA':
-    case 'APLICADA': return 'green'
-    case 'RECHAZADA': return 'red'
+    case 'APLICADA':
+    case 'RECIBIDO': return 'green'
+    case 'RECHAZADA':
+    case 'CON_DIFERENCIA': return 'red'
     case 'BORRADOR': return 'blue'
     default: return 'slate'
   }
@@ -62,6 +69,7 @@ export function varianteEstado(estado: string | null | undefined): VarianteEstad
 
 export const esSalida = (tipo: string | null | undefined): boolean => TIPOS_SALIDA.includes(tipo ?? '')
 export const esEntrada = (tipo: string | null | undefined): boolean => tipo === 'ENTRADA_PROVEEDOR'
+export const esTraspaso = (tipo: string | null | undefined): boolean => tipo === 'TRASPASO'
 /** El proveedor se captura al recibirle y al devolverle. */
 export const llevaProveedor = (tipo: string | null | undefined): boolean =>
   tipo === 'ENTRADA_PROVEEDOR' || tipo === 'DEVOLUCION_PROVEEDOR'
@@ -87,10 +95,17 @@ export interface Acciones {
   solicitar: boolean
   aprobar: boolean
   rechazar: boolean
+  /** Traspaso: sacarlo del origen. */
+  enviar: boolean
+  /** Traspaso: contar lo que llegó al destino. */
+  recibir: boolean
+  /** Traspaso: aclarar lo que no cuadró. */
+  resolver: boolean
 }
 
 export const SIN_ACCIONES: Acciones = {
   guardar: false, cancelar: false, aplicar: false, solicitar: false, aprobar: false, rechazar: false,
+  enviar: false, recibir: false, resolver: false,
 }
 
 /**
@@ -100,17 +115,34 @@ export const SIN_ACCIONES: Acciones = {
  *   se aplica y la salida pide autorización.
  * - Pendiente: oficina autoriza o rechaza. El gerente no autoriza lo que él
  *   mismo capturó (sí puede rechazarlo).
+ * - Traspaso: lo envía quien lo capturó en el origen; lo recibe quien opera el
+ *   destino (su sucursal, o cualquiera para administrador y dueño); si lo
+ *   contado no cuadra, oficina lo resuelve.
  * - Lo demás ya terminó: solo se consulta.
  */
-export function accionesPermitidas({ estado, tipo, rol, esAutor }: {
+export function accionesPermitidas({ estado, tipo, rol, esAutor, sucursalUsuario, destinoId }: {
   estado: string | null | undefined
   tipo: string | null | undefined
   rol: string | null | undefined
   esAutor: boolean
+  /** Sucursal del usuario y destino del traspaso: deciden quién recibe. */
+  sucursalUsuario?: number | null
+  destinoId?: number | null
 }): Acciones {
   if (!ROLES_BODEGA.includes(rol ?? '')) return SIN_ACCIONES
   if (estado === 'BORRADOR') {
-    return { ...SIN_ACCIONES, guardar: true, cancelar: true, aplicar: esEntrada(tipo), solicitar: esSalida(tipo) }
+    return {
+      ...SIN_ACCIONES, guardar: true, cancelar: true,
+      aplicar: esEntrada(tipo), solicitar: esSalida(tipo), enviar: esTraspaso(tipo),
+    }
+  }
+  if (esTraspaso(tipo)) {
+    if (estado === 'EN_TRANSITO') {
+      const esDestino = !!destinoId && sucursalUsuario === destinoId
+      return { ...SIN_ACCIONES, recibir: eligeUbicacion(rol) || esDestino }
+    }
+    if (estado === 'CON_DIFERENCIA') return { ...SIN_ACCIONES, resolver: esOficina(rol) }
+    return SIN_ACCIONES
   }
   if (estado === 'PENDIENTE' && esOficina(rol)) {
     return { ...SIN_ACCIONES, aprobar: eligeUbicacion(rol) || !esAutor, rechazar: true }
@@ -142,6 +174,11 @@ export interface Renglon {
   costo: string
   /** Lo que hay hoy en la ubicación; `null` si no se sabe. */
   existencia: string | null
+  /** Id del renglón en el servidor (0 si todavía no se guarda). */
+  id: number
+  /** Traspaso: lo que contó el destino y cómo se aclaró. */
+  recibida: string | null
+  resolucion: string | null
 }
 
 /** Hasta 8 enteros y 2 decimales: lo que cabe en `Numeric(10, 2)`. */
@@ -157,6 +194,7 @@ export function renglonDeLinea(l: LineaMovimiento): Renglon {
   return {
     variant_id: l.variant_id, nombre: l.nombre, sku: l.sku, barcode: l.barcode,
     cantidad: l.cantidad, costo: l.costo_unitario ?? '', existencia: l.existencia,
+    id: l.id, recibida: l.cantidad_recibida, resolucion: l.resolucion,
   }
 }
 
@@ -178,7 +216,7 @@ export function agregarRenglon(renglones: Renglon[], p: Existencia): { renglones
   return {
     renglones: [...renglones, {
       variant_id: p.variant_id, nombre: p.nombre, sku: p.sku, barcode: p.barcode,
-      cantidad: '1', costo: '', existencia: p.existencia,
+      cantidad: '1', costo: '', existencia: p.existencia, id: 0, recibida: null, resolucion: null,
     }],
     repetido: false,
   }
@@ -218,12 +256,14 @@ export function validarRenglones(renglones: Renglon[], conCosto = false): string
 }
 
 /** Lo que falta para aplicar una entrada o pedir autorización de una salida; `null` si se puede mandar. */
-export function validarEnvio({ tipo, motivo, renglones, conCosto = false }: {
+export function validarEnvio({ tipo, motivo, renglones, conCosto = false, destinoId }: {
   tipo: string | null | undefined
   motivo: string | null | undefined
   renglones: Renglon[]
   conCosto?: boolean
+  destinoId?: number | null
 }): string | null {
+  if (esTraspaso(tipo) && !destinoId) return 'Elige a dónde va el traspaso.'
   if (renglones.length === 0) return 'Agrega al menos un producto.'
   const problema = validarRenglones(renglones, conCosto)
   if (problema) return problema
@@ -248,4 +288,61 @@ export function totalPiezas(renglones: Renglon[]): number {
 /** En una salida pendiente: `true` si hoy ya no alcanza lo que hay para lo que se pide. */
 export function faltaExistencia(r: Pick<Renglon, 'cantidad' | 'existencia'>): boolean {
   return r.existencia !== null && num(r.cantidad) > num(r.existencia)
+}
+
+// ── Traspaso: recepción y diferencias ────────────────────────────────────────
+/** Enviado − recibido: positivo falta, negativo sobra, 0 cuadra. `null` si aún no se recibe. */
+export function diferencia(r: Pick<Renglon, 'cantidad' | 'recibida'>): number | null {
+  if (r.recibida === null) return null
+  return Math.round((num(r.cantidad) - num(r.recibida)) * 100) / 100
+}
+
+/** "Faltan 2" · "Sobra 1" · "" si cuadra o no se ha recibido. */
+export function textoDiferencia(r: Pick<Renglon, 'cantidad' | 'recibida'>): string {
+  const d = diferencia(r)
+  if (!d) return ''
+  const n = cantidadTexto(Math.abs(d))
+  if (d > 0) return Math.abs(d) === 1 ? `Falta ${n}` : `Faltan ${n}`
+  return Math.abs(d) === 1 ? `Sobra ${n}` : `Sobran ${n}`
+}
+
+export const RESOLUCIONES: Record<Resolucion, string> = {
+  MERMA: 'Merma: se perdió o se dañó',
+  REGRESO: 'Nunca salió: regresa al origen',
+  ERROR_CONTEO: 'Error de conteo',
+  RECHAZO: 'No se reconoce el sobrante',
+}
+
+/** Lo que se puede elegir para un renglón según le falte o le sobre (espejo del servidor). */
+export function opcionesResolucion(r: Pick<Renglon, 'cantidad' | 'recibida'>): { clave: Resolucion; rotulo: string }[] {
+  const d = diferencia(r)
+  if (!d) return []
+  return d > 0
+    ? [
+        { clave: 'MERMA', rotulo: 'Merma: se perdió o se dañó' },
+        { clave: 'REGRESO', rotulo: 'Nunca salió: regresa al origen' },
+        { clave: 'ERROR_CONTEO', rotulo: 'Sí llegó: entra al destino' },
+      ]
+    : [
+        { clave: 'ERROR_CONTEO', rotulo: 'Sí salió de más: se descuenta del origen' },
+        { clave: 'RECHAZO', rotulo: 'No se reconoce: no entra' },
+      ]
+}
+
+export const etiquetaResolucion = (clave: string | null | undefined): string =>
+  (clave ? RESOLUCIONES[clave as Resolucion] ?? legible(clave) : '')
+
+/**
+ * Lo contado por el destino → cuerpo para el servidor, o el problema en
+ * palabras. Una caja vacía no es cero: hay que escribir cuántas llegaron.
+ */
+export function leerRecepcion(renglones: Renglon[], contado: Record<number, string>):
+  { lineas: { linea_id: number; cantidad_recibida: string }[]; problema: null } | { lineas: null; problema: string } {
+  const lineas: { linea_id: number; cantidad_recibida: string }[] = []
+  for (const r of renglones) {
+    const valor = leerDecimal(contado[r.id] ?? r.cantidad)
+    if (valor === null) return { lineas: null, problema: `Escribe cuántas piezas llegaron de «${r.nombre}» (0 si no llegó ninguna).` }
+    lineas.push({ linea_id: r.id, cantidad_recibida: valor })
+  }
+  return { lineas, problema: null }
 }

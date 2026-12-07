@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
-import { bodegasApi, type Existencia, type MovimientoDetalle } from '../../api/bodegas'
+import { bodegasApi, type Existencia, type MovimientoDetalle, type Resolucion, type Ubicacion } from '../../api/bodegas'
 import { Badge } from '../../components/ui/Badge'
 import { CabeceraPagina } from '../../components/ui/CabeceraPagina'
 import { confirm } from '../../components/ui/ConfirmDialog'
@@ -17,14 +17,18 @@ import { useAuthStore } from '../../store/authStore'
 import { toast } from '../../store/toastStore'
 import { errorDetailText } from '../../utils/errorDetail'
 import {
-  aLineasIn, accionesPermitidas, agregarRenglon, cantidadTexto, coincidenciaUnica, esEntrada, esOficina, esSalida,
-  etiquetaEstado, etiquetaTipo, faltaExistencia, llevaProveedor, muestraCosto, renglonDeLinea, totalPiezas,
-  validarEnvio, validarRenglones, varianteEstado, type Renglon,
+  aLineasIn, accionesPermitidas, agregarRenglon, cantidadTexto, coincidenciaUnica, diferencia, esEntrada, esOficina,
+  esSalida, esTraspaso, etiquetaEstado, etiquetaResolucion, etiquetaTipo, faltaExistencia, leerRecepcion,
+  llevaProveedor, muestraCosto, opcionesResolucion, renglonDeLinea, textoDiferencia, totalPiezas, validarEnvio,
+  validarRenglones, varianteEstado, type Renglon,
 } from './documento'
 
 /**
- * Documento de bodega (`/bodega/movimientos/:id`): una entrada de proveedor o
- * una salida (merma, devolución a proveedor, uso interno).
+ * Documento de bodega (`/bodega/movimientos/:id`): una entrada de proveedor,
+ * una salida (merma, devolución a proveedor, uso interno) o un traspaso.
+ *
+ * Traspaso: el origen lo envía (sale de su existencia y queda en tránsito), el
+ * destino cuenta lo que llegó y, si no cuadra, oficina aclara cada renglón.
  *
  * Solo el borrador se edita. La entrada se aplica directo y suma existencia;
  * la salida se manda a autorizar (aparta las piezas) y se descuenta hasta que
@@ -33,7 +37,7 @@ import {
  * muestra tal cual. El bodeguero no ve costos: el servidor no se los manda.
  */
 
-type Accion = 'guardar' | 'cancelar' | 'aplicar' | 'solicitar' | 'aprobar' | 'rechazar'
+type Accion = 'guardar' | 'cancelar' | 'aplicar' | 'solicitar' | 'aprobar' | 'rechazar' | 'enviar' | 'recibir' | 'resolver'
 
 const estadoHttp = (err: unknown) => (err as { response?: { status?: number } })?.response?.status
 const detalle = (err: unknown, respaldo: string) =>
@@ -75,6 +79,13 @@ export function DocumentoBodega() {
   const [rechazando, setRechazando] = useState(false)
   const [notaRechazo, setNotaRechazo] = useState('')
 
+  // Traspaso: a dónde va, lo que cuenta el destino y cómo aclara oficina cada diferencia.
+  const [destinos, setDestinos] = useState<Ubicacion[]>([])
+  const [destinoId, setDestinoId] = useState<number | null>(null)
+  const [contado, setContado] = useState<Record<number, string>>({})
+  const [aclaraciones, setAclaraciones] = useState<Record<number, Resolucion | ''>>({})
+  const [notaAclaracion, setNotaAclaracion] = useState('')
+
   // Lo que manda el servidor pisa lo capturado: se llama al cargar y tras cada acción.
   const sincronizar = useCallback((d: MovimientoDetalle) => {
     setMov(d)
@@ -82,6 +93,10 @@ export function DocumentoBodega() {
     setProveedor(d.proveedor ?? '')
     setNotas(d.notas ?? '')
     setRenglones(d.lineas.map(renglonDeLinea))
+    setDestinoId(d.destino_branch_id)
+    setContado({})
+    setAclaraciones({})
+    setNotaAclaracion('')
     setSucio(false)
   }, [])
 
@@ -109,12 +124,25 @@ export function DocumentoBodega() {
 
   const acciones = accionesPermitidas({
     estado: mov?.estado, tipo: mov?.tipo, rol, esAutor: !!mov && mov.creado_por_user_id === user?.id,
+    sucursalUsuario: user?.branch_id, destinoId: mov?.destino_branch_id,
   })
   const editable = acciones.guardar
   const conCosto = muestraCosto(rol, mov?.tipo)
   const entrada = esEntrada(mov?.tipo)
   const salida = esSalida(mov?.tipo)
+  const traspaso = esTraspaso(mov?.tipo)
   const pendiente = mov?.estado === 'PENDIENTE'
+
+  // Los destinos solo hacen falta para elegir uno: en el borrador de un traspaso.
+  const pideDestinos = traspaso && editable
+  useEffect(() => {
+    if (!pideDestinos) return
+    let vigente = true
+    bodegasApi.destinos()
+      .then((lista) => { if (vigente) setDestinos(lista) })
+      .catch((err) => { if (vigente) toast.error(detalle(err, 'No se pudieron cargar las ubicaciones de destino')) })
+    return () => { vigente = false }
+  }, [pideDestinos])
 
   // ── Buscador de producto ───────────────────────────────────────────────────
   // Entrada: todo el catálogo (puede llegar algo que aquí nunca ha existido).
@@ -194,6 +222,7 @@ export function DocumentoBodega() {
     notas: notas.trim() || null,
     ...(salida ? { motivo: motivo.trim() || null } : {}),
     ...(llevaProveedor(mov?.tipo) ? { proveedor: proveedor.trim() || null } : {}),
+    ...(traspaso && destinoId ? { destino_branch_id: destinoId } : {}),
     lineas: aLineasIn(renglones, conCosto),
   })
 
@@ -240,6 +269,49 @@ export function DocumentoBodega() {
       sincronizar(await bodegasApi.editar(movId, cuerpo()))
       return accion === 'aplicar' ? bodegasApi.aplicar(movId) : bodegasApi.solicitar(movId)
     }, accion === 'aplicar' ? 'Entrada aplicada' : 'Salida enviada a autorización')
+  }
+
+  // ── Traspaso ───────────────────────────────────────────────────────────────
+  const enviarTraspaso = async () => {
+    if (!mov) return
+    const problema = validarEnvio({ tipo: mov.tipo, motivo, renglones, destinoId })
+    if (problema) { toast.warning(problema); return }
+    const destino = destinos.find((d) => d.id === destinoId)?.nombre ?? mov.destino ?? 'el destino'
+    const ok = await confirm({
+      title: 'Enviar traspaso',
+      message: `Salen ${cantidadTexto(totalPiezas(renglones))} piezas de ${mov.ubicacion} hacia ${destino}. `
+        + 'Quedan en tránsito hasta que el destino las reciba. Después ya no se puede cambiar.',
+      confirmText: 'Enviar', cancelText: 'Seguir revisando', variant: 'info',
+    })
+    if (!ok) return
+    await ejecutar('enviar', async () => {
+      sincronizar(await bodegasApi.editar(movId, cuerpo()))
+      return bodegasApi.enviar(movId)
+    }, 'Traspaso enviado')
+  }
+
+  const recibirTraspaso = async () => {
+    if (!mov) return
+    const leido = leerRecepcion(renglones, contado)
+    if (leido.problema !== null) { toast.warning(leido.problema); return }
+    const distintos = renglones.filter((r) => Number(contado[r.id] ?? r.cantidad) !== Number(r.cantidad)).length
+    const ok = await confirm({
+      title: 'Confirmar recepción',
+      message: distintos === 0
+        ? `Llegó completo: entran ${cantidadTexto(mov.piezas)} piezas a ${mov.destino ?? 'tu ubicación'}.`
+        : `${distintos} ${distintos === 1 ? 'producto no coincide' : 'productos no coinciden'} con lo enviado. `
+          + 'Entra lo que contaste y la diferencia queda para que oficina la aclare.',
+      confirmText: 'Confirmar', cancelText: 'Volver a contar', variant: distintos === 0 ? 'info' : 'warning',
+    })
+    if (ok) void ejecutar('recibir', () => bodegasApi.recibir(movId, leido.lineas), 'Traspaso recibido')
+  }
+
+  const porAclarar = renglones.filter((r) => !!diferencia(r))
+  const resolverTraspaso = async () => {
+    const falta = porAclarar.find((r) => !aclaraciones[r.id])
+    if (falta) { toast.warning(`Elige qué pasó con «${falta.nombre}».`); return }
+    const lineas = porAclarar.map((r) => ({ linea_id: r.id, resolucion: aclaraciones[r.id] as Resolucion }))
+    void ejecutar('resolver', () => bodegasApi.resolver(movId, lineas, notaAclaracion.trim()), 'Diferencias resueltas')
   }
 
   const cancelar = async () => {
@@ -295,7 +367,10 @@ export function DocumentoBodega() {
 
   const giro = (accion: Accion, icono: string) =>
     <i className={`fa-solid ${ocupado === accion ? 'fa-spinner fa-spin' : icono}`} aria-hidden="true" />
-  const rotuloCantidad = pendiente ? 'Pedido' : 'Cantidad'
+  const enviado = traspaso && !editable   // ya salió del origen (o se canceló sin salir)
+  const rotuloCantidad = pendiente ? 'Pedido' : enviado ? 'Enviado' : 'Cantidad'
+  const muestraRecibido = traspaso && (acciones.recibir || renglones.some((r) => r.recibida !== null))
+  const muestraAclaracion = traspaso && porAclarar.length > 0
   const hayCostos = conCosto && (editable || renglones.some((r) => r.costo !== ''))
   // La existencia de hoy solo viene mientras el documento está vivo (borrador o pendiente).
   const muestraExistencia = editable || pendiente
@@ -332,6 +407,40 @@ export function DocumentoBodega() {
       <i className="fa-solid fa-trash" aria-hidden="true" />
     </button>
   )
+  const cajaRecibido = (r: Renglon) => (
+    <input
+      type="text"
+      inputMode="decimal"
+      aria-label={`Piezas recibidas de ${r.nombre}`}
+      value={contado[r.id] ?? r.cantidad}
+      onChange={(e) => setContado((c) => ({ ...c, [r.id]: e.target.value }))}
+      onFocus={(e) => e.target.select()}
+      className="dax-input w-24 text-right min-h-[44px]"
+    />
+  )
+  const selectorAclaracion = (r: Renglon) => (
+    <select
+      aria-label={`Qué pasó con ${r.nombre}`}
+      value={aclaraciones[r.id] ?? ''}
+      onChange={(e) => setAclaraciones((a) => ({ ...a, [r.id]: e.target.value as Resolucion | '' }))}
+      className="dax-input w-full sm:w-64 text-sm min-h-[44px]"
+    >
+      <option value="">¿Qué pasó?</option>
+      {opcionesResolucion(r).map((o) => <option key={o.clave} value={o.clave}>{o.rotulo}</option>)}
+    </select>
+  )
+  /** Lo recibido de un renglón: la caja mientras se cuenta; después el número y, si no cuadró, cuánto. */
+  const recibidoDe = (r: Renglon) => {
+    if (acciones.recibir) return cajaRecibido(r)
+    if (r.recibida === null) return '—'
+    const dif = textoDiferencia(r)
+    return <>{cantidadTexto(r.recibida)}{dif && <span className="block text-xs font-normal text-dax-danger">{dif}</span>}</>
+  }
+  const aclaracionDe = (r: Renglon) => {
+    if (!diferencia(r)) return ''
+    if (acciones.resolver) return selectorAclaracion(r)
+    return r.resolucion ? etiquetaResolucion(r.resolucion) : 'Por aclarar'
+  }
   const textoSinRenglones = editable ? 'Busca un producto para agregarlo.' : 'Este documento no tiene productos.'
 
   return (
@@ -344,11 +453,11 @@ export function DocumentoBodega() {
             <Badge variant={varianteEstado(mov.estado)}>{etiquetaEstado(mov.estado)}</Badge>
           </div>
         </div>}
-        descripcion={`${etiquetaTipo(mov.tipo)} · ${mov.ubicacion} · Capturó ${mov.creado_por ?? '—'} · ${fechaHora(mov.created_at)}`}
+        descripcion={`${etiquetaTipo(mov.tipo)} · ${traspaso && mov.destino ? `${mov.ubicacion} → ${mov.destino}` : mov.ubicacion} · Capturó ${mov.creado_por ?? '—'} · ${fechaHora(mov.created_at)}`}
       />
 
       {/* Qué pasó con el documento: enviado, autorizado, rechazado, aplicado o cancelado. */}
-      {(pendiente || mov.resuelto_at) && (
+      {(!traspaso || mov.estado === 'CANCELADA') && (pendiente || mov.resuelto_at) && (
         <DaxCard>
           {pendiente ? (
             <p className="text-sm text-dax-text">
@@ -372,6 +481,40 @@ export function DocumentoBodega() {
         </DaxCard>
       )}
 
+      {/* Traspaso: dónde van las piezas ahora mismo. */}
+      {traspaso && mov.enviado_at && (
+        <DaxCard>
+          <p className="text-sm text-dax-text">
+            Salió de <strong>{mov.ubicacion}</strong> · {fechaHora(mov.enviado_at)}
+          </p>
+          {mov.estado === 'EN_TRANSITO' && (
+            <p className="text-sm text-dax-text mt-1">
+              <i className="fa-solid fa-truck mr-2 text-dax-warning" aria-hidden="true" />
+              En tránsito hacia <strong>{mov.destino ?? '—'}</strong>. Todavía no cuenta como existencia de nadie.
+              {acciones.recibir ? ' Cuenta lo que llegó y confirma.' : ' Lo recibe quien opera el destino.'}
+            </p>
+          )}
+          {mov.recibido_at && (
+            <p className="text-sm text-dax-text mt-1">
+              Recibió <strong>{mov.recibido_por ?? '—'}</strong> en {mov.destino ?? '—'} · {fechaHora(mov.recibido_at)}
+            </p>
+          )}
+          {mov.estado === 'CON_DIFERENCIA' && (
+            <p role="alert" className="text-sm text-dax-danger mt-1">
+              Lo contado no coincide con lo enviado. {acciones.resolver
+                ? 'Elige qué pasó con cada producto marcado.'
+                : 'Administración o gerencia lo tiene que aclarar.'}
+            </p>
+          )}
+          {mov.estado === 'RECIBIDO' && porAclarar.length > 0 && (
+            <p className="text-sm text-dax-text mt-1">
+              Aclaró <strong>{mov.resuelto_por ?? '—'}</strong> · {fechaHora(mov.resuelto_at)}
+            </p>
+          )}
+          {mov.nota_resolucion && <p className="text-sm text-dax-muted mt-1">«{mov.nota_resolucion}»</p>}
+        </DaxCard>
+      )}
+
       {/* Datos del documento */}
       <DaxCard>
         {editable ? (
@@ -382,6 +525,16 @@ export function DocumentoBodega() {
                 <input className="dax-input w-full min-h-[44px]" value={motivo} maxLength={300}
                   onChange={(e) => { setMotivo(e.target.value); setSucio(true) }}
                   placeholder="Por qué sale la mercancía" />
+              </label>
+            )}
+            {traspaso && (
+              <label className="block">
+                <span className="block text-xs text-dax-muted mb-1">Destino (a dónde va)</span>
+                <select className="dax-input w-full min-h-[44px]" value={destinoId ?? ''}
+                  onChange={(e) => { setDestinoId(e.target.value ? Number(e.target.value) : null); setSucio(true) }}>
+                  <option value="">Elige la tienda o bodega</option>
+                  {destinos.filter((d) => d.id !== mov.branch_id).map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
+                </select>
               </label>
             )}
             {llevaProveedor(mov.tipo) && (
@@ -402,6 +555,8 @@ export function DocumentoBodega() {
         ) : (
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
             {salida && <div className="sm:col-span-2"><dt className="text-xs text-dax-muted">Motivo</dt><dd className="text-dax-text">{mov.motivo || '—'}</dd></div>}
+            {traspaso && <div><dt className="text-xs text-dax-muted">Origen</dt><dd className="text-dax-text">{mov.ubicacion}</dd></div>}
+            {traspaso && <div><dt className="text-xs text-dax-muted">Destino</dt><dd className="text-dax-text">{mov.destino || '—'}</dd></div>}
             {llevaProveedor(mov.tipo) && <div><dt className="text-xs text-dax-muted">Proveedor</dt><dd className="text-dax-text">{mov.proveedor || '—'}</dd></div>}
             <div><dt className="text-xs text-dax-muted">Notas</dt><dd className="text-dax-text">{mov.notas || '—'}</dd></div>
           </dl>
@@ -413,7 +568,7 @@ export function DocumentoBodega() {
         <div className="space-y-2">
           <label className="block">
             <span className="block text-xs text-dax-muted mb-1">
-              Agregar producto {entrada ? '' : '(solo lo que hay en esta ubicación)'}
+              Agregar producto {entrada ? '' : `(solo lo que hay en ${traspaso ? mov.ubicacion : 'esta ubicación'})`}
             </span>
             <span className="relative block">
               <input
@@ -483,6 +638,8 @@ export function DocumentoBodega() {
                 subtitulo={r.sku ?? r.barcode ?? ''}
                 importe={editable ? undefined : cantidadTexto(r.cantidad)}
                 datos={[
+                  ...(muestraRecibido && !acciones.recibir ? [{ etiqueta: 'Recibido', valor: recibidoDe(r) }] : []),
+                  ...(muestraAclaracion && !acciones.resolver && diferencia(r) ? [{ etiqueta: 'Aclaración', valor: aclaracionDe(r) }] : []),
                   ...(muestraExistencia ? [{
                     etiqueta: 'Hay hoy',
                     valor: <span className={pendiente && faltaExistencia(r) ? 'text-dax-danger font-semibold' : undefined}>{existenciaDe(r)}</span>,
@@ -496,6 +653,13 @@ export function DocumentoBodega() {
                     <span className="flex-1" />
                     {botonQuitar(r)}
                   </>
+                ) : acciones.recibir ? (
+                  <label className="flex items-center gap-2 text-xs text-dax-muted">Llegaron {cajaRecibido(r)}</label>
+                ) : acciones.resolver && diferencia(r) ? (
+                  <div className="w-full space-y-1">
+                    <span className="block text-xs text-dax-danger">{textoDiferencia(r)}</span>
+                    {selectorAclaracion(r)}
+                  </div>
                 ) : undefined}
               />
             ))}
@@ -513,6 +677,8 @@ export function DocumentoBodega() {
                       <th>SKU</th>
                       {muestraExistencia && <th className="text-right">Hay hoy</th>}
                       <th className="text-right">{rotuloCantidad}</th>
+                      {muestraRecibido && <th className="text-right">Recibido</th>}
+                      {muestraAclaracion && <th>Aclaración</th>}
                       {hayCostos && <th className="text-right">Costo por pieza</th>}
                       {editable && <th><span className="sr-only">Quitar</span></th>}
                     </tr>
@@ -533,6 +699,8 @@ export function DocumentoBodega() {
                           <td className="text-right whitespace-nowrap font-medium text-dax-text">
                             {editable ? cajaCantidad(r) : cantidadTexto(r.cantidad)}
                           </td>
+                          {muestraRecibido && <td className="text-right whitespace-nowrap font-medium text-dax-text">{recibidoDe(r)}</td>}
+                          {muestraAclaracion && <td className="text-sm">{aclaracionDe(r)}</td>}
                           {hayCostos && <td className="text-right whitespace-nowrap">{editable ? cajaCosto(r) : (r.costo || '—')}</td>}
                           {editable && <td className="text-right">{botonQuitar(r)}</td>}
                         </tr>
@@ -547,8 +715,33 @@ export function DocumentoBodega() {
       </div>
 
       {/* Botones según estado y rol */}
-      {(editable || acciones.aprobar || acciones.rechazar) && (
+      {acciones.resolver && (
+        <label className="block max-w-xl">
+          <span className="block text-xs text-dax-muted mb-1">Nota de la aclaración (opcional)</span>
+          <input className="dax-input w-full min-h-[44px]" value={notaAclaracion} maxLength={300}
+            onChange={(e) => setNotaAclaracion(e.target.value)} placeholder="Qué se revisó y con quién" />
+        </label>
+      )}
+      {(editable || acciones.aprobar || acciones.rechazar || acciones.recibir || acciones.resolver) && (
         <div className="flex flex-wrap items-center gap-2">
+          {acciones.enviar && (
+            <button type="button" onClick={() => { void enviarTraspaso() }} disabled={ocupado !== null}
+              className="dax-btn-primary min-h-[44px] justify-center max-sm:w-full disabled:opacity-40">
+              {giro('enviar', 'fa-truck')} Enviar traspaso
+            </button>
+          )}
+          {acciones.recibir && (
+            <button type="button" onClick={() => { void recibirTraspaso() }} disabled={ocupado !== null}
+              className="dax-btn-primary min-h-[44px] justify-center max-sm:w-full disabled:opacity-40">
+              {giro('recibir', 'fa-box-open')} Confirmar recepción
+            </button>
+          )}
+          {acciones.resolver && (
+            <button type="button" onClick={() => { void resolverTraspaso() }} disabled={ocupado !== null}
+              className="dax-btn-primary min-h-[44px] justify-center max-sm:w-full disabled:opacity-40">
+              {giro('resolver', 'fa-check')} Resolver diferencias
+            </button>
+          )}
           {acciones.aplicar && (
             <button type="button" onClick={() => { void enviar('aplicar') }} disabled={ocupado !== null}
               className="dax-btn-primary min-h-[44px] justify-center max-sm:w-full disabled:opacity-40">

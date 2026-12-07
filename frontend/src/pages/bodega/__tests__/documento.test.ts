@@ -6,10 +6,12 @@ import {
   SIN_ACCIONES, aLineasIn, accionesPermitidas, agregarRenglon, cantidadTexto, coincidenciaUnica, eligeUbicacion, esOficina,
   etiquetaEstado, etiquetaTipo, faltaExistencia, leerDecimal, llevaProveedor, muestraCosto, num, totalPiezas,
   validarEnvio, validarRenglones, varianteEstado, type Renglon,
+  diferencia, etiquetaResolucion, leerRecepcion, opcionesResolucion, textoDiferencia,
 } from '../documento'
 
 const renglon = (extra: Partial<Renglon> = {}): Renglon => ({
   variant_id: 'v1', nombre: 'Blusa azul M', sku: 'BL-1', barcode: '750001', cantidad: '2', costo: '', existencia: '10',
+  id: 0, recibida: null, resolucion: null,
   ...extra,
 })
 const producto = (extra: Partial<Existencia> = {}): Existencia => ({
@@ -32,8 +34,8 @@ describe('etiquetas', () => {
   })
 
   it('un valor nuevo del servidor se lee, no desaparece', () => {
-    expect(etiquetaTipo('TRASPASO')).toBe('Traspaso')
-    expect(etiquetaEstado('EN_TRANSITO')).toBe('En transito')
+    expect(etiquetaTipo('INTERNO')).toBe('Interno')
+    expect(etiquetaEstado('EN_REVISION')).toBe('En revision')
     expect(etiquetaEstado(null)).toBe('—')
     expect(etiquetaTipo('')).toBe('—')
   })
@@ -271,5 +273,74 @@ describe('faltaExistencia', () => {
     expect(faltaExistencia({ cantidad: '5', existencia: '3' })).toBe(true)
     expect(faltaExistencia({ cantidad: '3', existencia: '3' })).toBe(false)
     expect(faltaExistencia({ cantidad: '5', existencia: null })).toBe(false) // documento ya cerrado: sin dato
+  })
+})
+
+describe('traspaso', () => {
+  const de = (estado: string, rol: string, sucursalUsuario: number | null = 1, destinoId: number | null = 2) =>
+    accionesPermitidas({ estado, tipo: 'TRASPASO', rol, esAutor: false, sucursalUsuario, destinoId })
+
+  it('borrador: se guarda, se cancela y se envía; no se aplica ni pide autorización', () => {
+    expect(de('BORRADOR', 'BODEGUERO')).toEqual({ ...SIN_ACCIONES, guardar: true, cancelar: true, enviar: true })
+  })
+
+  it('en tránsito: recibe quien opera el destino, o administrador y dueño', () => {
+    expect(de('EN_TRANSITO', 'BODEGUERO', 1, 2)).toEqual(SIN_ACCIONES)              // es del origen
+    expect(de('EN_TRANSITO', 'BODEGUERO', 2, 2)).toEqual({ ...SIN_ACCIONES, recibir: true })
+    expect(de('EN_TRANSITO', 'GERENTE', 2, 2).recibir).toBe(true)
+    expect(de('EN_TRANSITO', 'GERENTE', 1, 2).recibir).toBe(false)
+    expect(de('EN_TRANSITO', 'ADMINISTRADOR', 9, 2).recibir).toBe(true)
+    expect(de('EN_TRANSITO', 'DUEÑO', null, 2).recibir).toBe(true)
+  })
+
+  it('con diferencia: solo oficina resuelve; recibido ya no tiene botones', () => {
+    expect(de('CON_DIFERENCIA', 'BODEGUERO', 2, 2)).toEqual(SIN_ACCIONES)
+    for (const rol of ['GERENTE', 'ADMINISTRADOR', 'DUEÑO']) {
+      expect(de('CON_DIFERENCIA', rol)).toEqual({ ...SIN_ACCIONES, resolver: true })
+      expect(de('RECIBIDO', rol)).toEqual(SIN_ACCIONES)
+    }
+  })
+
+  it('etiquetas y colores de los estados nuevos', () => {
+    expect(etiquetaTipo('TRASPASO')).toBe('Traspaso')
+    expect(etiquetaEstado('EN_TRANSITO')).toBe('En tránsito')
+    expect(varianteEstado('EN_TRANSITO')).toBe('yellow')
+    expect(varianteEstado('RECIBIDO')).toBe('green')
+    expect(varianteEstado('CON_DIFERENCIA')).toBe('red')
+  })
+
+  it('para enviar hace falta destino', () => {
+    const renglones = [renglon()]
+    expect(validarEnvio({ tipo: 'TRASPASO', motivo: '', renglones, destinoId: null })).toBe('Elige a dónde va el traspaso.')
+    expect(validarEnvio({ tipo: 'TRASPASO', motivo: '', renglones, destinoId: 2 })).toBeNull()
+  })
+
+  it('diferencia: falta, sobra o cuadra', () => {
+    expect(diferencia(renglon({ cantidad: '4', recibida: null }))).toBeNull()
+    expect(textoDiferencia(renglon({ cantidad: '4', recibida: '4' }))).toBe('')
+    expect(textoDiferencia(renglon({ cantidad: '4', recibida: '3' }))).toBe('Falta 1')
+    expect(textoDiferencia(renglon({ cantidad: '4', recibida: '1' }))).toBe('Faltan 3')
+    expect(textoDiferencia(renglon({ cantidad: '4', recibida: '5' }))).toBe('Sobra 1')
+    expect(textoDiferencia(renglon({ cantidad: '4', recibida: '6.5' }))).toBe('Sobran 2.5')
+  })
+
+  it('las resoluciones que se ofrecen dependen de si falta o sobra (espejo del servidor)', () => {
+    const claves = (r: Renglon) => opcionesResolucion(r).map((o) => o.clave)
+    expect(claves(renglon({ cantidad: '4', recibida: '3' }))).toEqual(['MERMA', 'REGRESO', 'ERROR_CONTEO'])
+    expect(claves(renglon({ cantidad: '4', recibida: '5' }))).toEqual(['ERROR_CONTEO', 'RECHAZO'])
+    expect(claves(renglon({ cantidad: '4', recibida: '4' }))).toEqual([])
+    expect(etiquetaResolucion('REGRESO')).toContain('regresa al origen')
+    expect(etiquetaResolucion(null)).toBe('')
+  })
+
+  it('leerRecepcion: lo no tocado se da por completo; una caja vacía no es cero', () => {
+    const rs = [renglon({ id: 7, cantidad: '4' }), renglon({ id: 8, variant_id: 'v2', nombre: 'Falda', cantidad: '2' })]
+    expect(leerRecepcion(rs, { 7: '3' })).toEqual({
+      lineas: [{ linea_id: 7, cantidad_recibida: '3' }, { linea_id: 8, cantidad_recibida: '2' }], problema: null,
+    })
+    expect(leerRecepcion(rs, { 8: '0' }).lineas?.[1]).toEqual({ linea_id: 8, cantidad_recibida: '0' })
+    const vacia = leerRecepcion(rs, { 8: '' })
+    expect(vacia.lineas).toBeNull()
+    expect(vacia.problema).toContain('Falda')
   })
 })

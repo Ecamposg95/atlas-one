@@ -1,5 +1,5 @@
 """Contratos de `/api/bodegas` (Pydantic v2)."""
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, List, Optional
 
@@ -43,6 +43,7 @@ class LineaIn(BaseModel):
 class MovimientoIn(BaseModel):
     tipo: str
     branch_id: Optional[int] = None   # oficina elige; bodeguero y gerente usan la suya
+    destino_branch_id: Optional[int] = None   # solo traspaso
     motivo: Optional[str] = Field(default=None, max_length=300)
     proveedor: Optional[str] = Field(default=None, max_length=200)
     notas: Optional[str] = Field(default=None, max_length=500)
@@ -51,6 +52,7 @@ class MovimientoIn(BaseModel):
 
 class MovimientoPatch(BaseModel):
     """Editar un borrador. `lineas`, si viene, REEMPLAZA los renglones."""
+    destino_branch_id: Optional[int] = None
     motivo: Optional[str] = Field(default=None, max_length=300)
     proveedor: Optional[str] = Field(default=None, max_length=200)
     notas: Optional[str] = Field(default=None, max_length=500)
@@ -58,6 +60,26 @@ class MovimientoPatch(BaseModel):
 
 
 class ResolucionIn(BaseModel):
+    nota: Optional[str] = Field(default=None, max_length=300)
+
+
+class RecepcionLinea(BaseModel):
+    linea_id: int
+    cantidad_recibida: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+
+
+class RecepcionIn(BaseModel):
+    """Lo que contó el destino. Un renglón que no viene se da por completo."""
+    lineas: List[RecepcionLinea] = Field(default_factory=list)
+
+
+class ResolucionLinea(BaseModel):
+    linea_id: int
+    resolucion: str   # MERMA | REGRESO | ERROR_CONTEO | RECHAZO
+
+
+class ResolverIn(BaseModel):
+    lineas: List[ResolucionLinea]
     nota: Optional[str] = Field(default=None, max_length=300)
 
 
@@ -71,6 +93,9 @@ class LineaRead(BaseModel):
     costo_unitario: Optional[Cant] = None
     # Solo mientras el documento sigue vivo (borrador o pendiente): lo que hay hoy.
     existencia: Optional[Cant] = None
+    # Traspaso: lo que contó el destino y cómo se aclaró si no cuadró.
+    cantidad_recibida: Optional[Cant] = None
+    resolucion: Optional[str] = None
 
 
 class MovimientoRead(BaseModel):
@@ -80,6 +105,8 @@ class MovimientoRead(BaseModel):
     estado: str
     branch_id: int
     ubicacion: str
+    destino_branch_id: Optional[int] = None
+    destino: Optional[str] = None
     motivo: Optional[str] = None
     proveedor: Optional[str] = None
     notas: Optional[str] = None
@@ -89,6 +116,8 @@ class MovimientoRead(BaseModel):
     creado_por_user_id: Optional[int] = None
     created_at: Optional[datetime] = None
     enviado_at: Optional[datetime] = None
+    recibido_por: Optional[str] = None
+    recibido_at: Optional[datetime] = None
     resuelto_por: Optional[str] = None
     resuelto_at: Optional[datetime] = None
     nota_resolucion: Optional[str] = None
@@ -105,3 +134,35 @@ class MovimientosPagina(BaseModel):
 
 class Pendientes(BaseModel):
     salidas_por_aprobar: int
+    diferencias_por_resolver: int = 0
+    por_recibir: int = 0
+
+
+class RenglonBitacora(BaseModel):
+    movimiento_id: int
+    folio: str
+    concepto: str            # «Traspaso», «Entrada de proveedor · Calzado MX», «Merma · rota»…
+    nombre: str
+    sku: Optional[str] = None
+    cantidad: Cant
+
+
+class TarjetaBitacora(BaseModel):
+    """La tarjeta de papel: una por contraparte y por día. La contraparte es la
+    tienda (en un traspaso) o la persona de bodega que hizo el movimiento."""
+    clave: str               # «sucursal:12» | «persona:5»
+    titulo: str
+    subtitulo: str
+    entradas: List[RenglonBitacora]
+    salidas: List[RenglonBitacora]
+    total_entradas: Cant
+    total_salidas: Cant
+
+
+class Bitacora(BaseModel):
+    fecha: date
+    branch_id: int
+    ubicacion: str
+    tarjetas: List[TarjetaBitacora]
+    total_entradas: Cant
+    total_salidas: Cant
