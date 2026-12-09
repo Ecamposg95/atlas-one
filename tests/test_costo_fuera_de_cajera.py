@@ -69,7 +69,7 @@ def test_admin_si_ve_el_costo(client, org, auth_admin_a, playera):
 
 def test_editar_como_cajera_no_toca_el_costo(client, db, org, auth_cajero_a, catalog_module_enabled, playera):
     p, v, hermana = playera
-    r = client.put(f"/api/products/{p.id}", json={"name": "Playera costo", "price": 110, "cost": 0},
+    r = client.put(f"/api/products/{p.id}", json={"name": "Playera costo", "price": 100, "cost": 0},
                    headers=_h(auth_cajero_a, org))
     assert r.status_code == 200, r.text
     _encender(db, org, "variants")
@@ -111,13 +111,14 @@ def _csv(filas):
 
 def test_reimportar_export_de_cajera_conserva_el_costo(client, db, org, auth_cajero_a, catalog_module_enabled, playera):
     _, v, _ = playera
-    contenido = _csv([{"SKU": "PLY-COSTO", "Nombre": "Playera costo", "Precio Base": "120", "Stock": "3"}])
+    # El precio va igual: la cajera no cambia el precio de lista (auditoría A3).
+    contenido = _csv([{"SKU": "PLY-COSTO", "Nombre": "Playera costo", "Precio Base": "100", "Stock": "3"}])
     r = client.post("/api/products/upload", headers=_h(auth_cajero_a, org),
                     files={"file": ("cat.csv", contenido, "text/csv")})
     assert r.status_code == 200, r.text
     db.expire_all()
     fila = db.get(ProductVariant, v.id)
-    assert fila.price == Decimal("120")
+    assert fila.price == Decimal("100")
     assert fila.cost == Decimal("60")
 
 

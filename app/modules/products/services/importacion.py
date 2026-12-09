@@ -35,6 +35,7 @@ from app.services.metricas_ventas import ve_costos
 from app.services.desglose_fiscal import discrepancia_iva
 
 from .comun import celda_decimal, celda_texto, celda_vacia, variante_principal
+from .precio_sucursal import ROLES_PRECIO_DE_LISTA
 from .productos import crear_producto
 from .sucursales import armar_estado_por_sucursal, fijar_existencia
 from .variantes import crear_variantes, pareja_repetida
@@ -209,6 +210,13 @@ def _actualizar_desde_fila(db: Session, ctx: ContextoImportacion, variante: Prod
     if unidad:
         producto.unit = unidad
     variante.has_iva = has_iva
+    if (getattr(ctx.user.role, "value", ctx.user.role) not in ROLES_PRECIO_DE_LISTA
+            and Decimal(str(variante.price if variante.price is not None else 0)) != Decimal(str(precio))):
+        # Auditoría A3: el archivo no cambia el precio de lista si quien lo sube
+        # no puede cambiarlo en la ficha.
+        raise FilaInvalida(
+            f"'{variante.sku}': el precio de lista lo cambia el gerente o el administrador."
+        )
     variante.price = precio
     # El costo de un producto que ya existe solo lo cambia quien lo ve, y solo
     # si el archivo trae la columna (el export de la cajera no la lleva: sin

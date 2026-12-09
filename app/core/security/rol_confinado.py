@@ -30,6 +30,22 @@ RUTAS_PERMITIDAS = {
         ("/api/organization/card-surcharge", _LECTURA),
         ("/api/branches", _LECTURA),
     ),
+    # Cliente del portal (2026-12-09, auditoría C1): la cuenta se crea sin
+    # autenticar en /api/portal/booking/register con membresía en la org, así
+    # que sin esta lista leía la API del personal (cartera de clientes con RFC,
+    # teléfono y saldo). Solo su portal y su sesión.
+    "CLIENTE": (
+        ("/api/portal", None),
+        ("/api/auth", None),
+        ("/api/users/me", None),
+        ("/api/announcements/active", _LECTURA),
+        ("/api/org/capabilities", _LECTURA),
+    ),
+}
+
+_MENSAJE = {
+    "BODEGUERO": "Tu usuario solo tiene acceso a Bodega.",
+    "CLIENTE": "Tu usuario solo tiene acceso al portal de clientes.",
 }
 
 
@@ -47,4 +63,4 @@ def exigir_ruta_permitida(rol, metodo: str, ruta: str) -> None:
     for prefijo, metodos in permitidas:
         if _coincide(ruta, prefijo) and (metodos is None or metodo.upper() in metodos):
             return
-    raise HTTPException(status_code=403, detail="Tu usuario solo tiene acceso a Bodega.")
+    raise HTTPException(status_code=403, detail=_MENSAJE.get(clave, "Tu usuario no tiene acceso a esta sección."))

@@ -21,12 +21,34 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Iterable, Optional
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models import Organization, ProductBranchStatus, ProductVariant, User
 
 # Editan el precio base aunque tengan sucursal (mismo criterio que `_is_admin`).
 ROLES_DE_ORGANIZACION = frozenset({"ADMINISTRADOR", "DUEÑO"})
+
+
+# Cambian el precio de LISTA (el de todas las sucursales sin precio propio).
+# Auditoría A3 (2026-12-09): la cajera estaba en PRODUCT_ADVANCED_ROLES y, con
+# el precio por sucursal apagado, bajaba el precio de lista de toda la
+# organización, cobraba y lo regresaba; el tope de descuento de `create_sale`
+# medía contra el precio que ella acababa de fijar.
+ROLES_PRECIO_DE_LISTA = frozenset({"ADMINISTRADOR", "DUEÑO", "GERENTE"})
+
+
+def exigir_cambio_de_precio_de_lista(user: User, variantes: Iterable[ProductVariant], precio) -> None:
+    """403 si `user` no puede cambiar el precio de lista y el precio cambia.
+    El formulario manda siempre el precio: si es el mismo, no es un cambio."""
+    if getattr(user.role, "value", user.role) in ROLES_PRECIO_DE_LISTA:
+        return
+    nuevo = Decimal(str(precio))
+    if any(Decimal(str(v.price if v.price is not None else 0)) != nuevo for v in variantes):
+        raise HTTPException(
+            status_code=403,
+            detail="El precio de lista lo cambia el gerente o el administrador.",
+        )
 
 
 def edita_precio_base(user: User) -> bool:

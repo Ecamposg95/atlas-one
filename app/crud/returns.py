@@ -413,18 +413,29 @@ def approve_return(db: Session, return_id: str, supervisor_id: int,
             CashSession.branch_id == db_return.branch_id,
             CashSession.status == CashSessionStatus.OPEN,
         ).first()
-        if not active and db_return.cash_session_id:
-            active = db.query(CashSession.id).filter(
+        # Auditoría A1 (2026-12-09): la sesión guardada en la devolución solo
+        # cuenta si es de su organización y su sucursal (una fila vieja o un
+        # id ajeno no carga la salida al corte de otra tienda).
+        sesion_original = None
+        if db_return.cash_session_id:
+            fila = db.query(CashSession.id).filter(
                 CashSession.id == db_return.cash_session_id,
+                CashSession.organization_id == db_return.organization_id,
+                CashSession.branch_id == db_return.branch_id,
+            ).first()
+            sesion_original = fila[0] if fila else None
+        if not active and sesion_original:
+            active = db.query(CashSession.id).filter(
+                CashSession.id == sesion_original,
                 CashSession.status == CashSessionStatus.OPEN,
             ).first()
 
         post_close = False
         if active:
             target_session_id = active[0]
-        elif db_return.cash_session_id:
+        elif sesion_original:
             # Fallback: sesión original aunque ya cerró → ajuste post-corte
-            target_session_id = db_return.cash_session_id
+            target_session_id = sesion_original
             post_close = True
         else:
             # Caso recurrente en producción: la devolución se creó desde un
