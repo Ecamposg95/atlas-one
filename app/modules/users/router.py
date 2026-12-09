@@ -243,6 +243,7 @@ def create_user(
         full_name=user.full_name,
         role=user.role,
         is_active=user.is_active,
+        precio_libre_pos=user.precio_libre_pos,
         password_hash=hashed_password,
         branch_id=effective_branch_id,
         # El PIN de reimpresión se hashea igual que la contraseña y nunca se

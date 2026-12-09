@@ -30,6 +30,8 @@ class UserBase(BaseModel):
     platform_role: Optional[str] = "NONE"
     branch_id: Optional[int] = None
     is_active: bool = True
+    # Precio libre en caja para esta persona (sin tope de descuento al cobrar).
+    precio_libre_pos: bool = False
 
 class UserCreate(UserBase):
     password: str
@@ -55,6 +57,7 @@ class UserUpdate(BaseModel):
     organization_id: Optional[int] = None
     password: Optional[str] = None
     is_active: Optional[bool] = None
+    precio_libre_pos: Optional[bool] = None
     # Solo-escritura, nunca se devuelve (ver UserRead.has_reprint_pin).
     # Campo ausente = no tocar. "" explícito = borrar el PIN.
     reprint_pin: Optional[str] = None

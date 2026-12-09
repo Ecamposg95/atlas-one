@@ -19,6 +19,7 @@ const ROLES = ['ADMINISTRADOR', 'DUEÑO', 'GERENTE', 'CAJERO', 'VENDEDOR', 'BODE
 // conjunto que ROLES_GERENCIALES en app/services/reprint_auth.py): en
 // cualquier otro rol el PIN se guardaría sin servir para nada.
 const ROLES_CON_PIN = ['ADMINISTRADOR', 'DUEÑO', 'GERENTE']
+const ROLES_SIN_TOPE = ['ADMINISTRADOR', 'DUEÑO']
 const PIN_VALIDO = /^\d{4,8}$/
 const roleVariant = (r: string) =>
   r === 'ADMINISTRADOR' ? 'red' : r === 'DUEÑO' ? 'yellow' : r === 'GERENTE' ? 'blue' : r === 'CAJERO' ? 'green' : 'slate'
@@ -26,11 +27,13 @@ const roleVariant = (r: string) =>
 interface UserForm {
   username: string; password: string; full_name: string
   role: string; branch_id: string; is_active: boolean
+  precioLibre: boolean
   reprintPin: string; clearReprintPin: boolean
 }
 
 const EMPTY_FORM: UserForm = {
   username: '', password: '', full_name: '', role: 'CAJERO', branch_id: '', is_active: true,
+  precioLibre: false,
   reprintPin: '', clearReprintPin: false,
 }
 
@@ -62,6 +65,7 @@ export function Users() {
     setForm({
       username: u.username, password: '', full_name: u.full_name ?? '', role: u.role,
       branch_id: u.branch_id ? String(u.branch_id) : '', is_active: u.is_active,
+      precioLibre: !!u.precio_libre_pos,
       // El PIN nunca se lee de vuelta (el backend solo expone has_reprint_pin):
       // en blanco significa "no cambiarlo".
       reprintPin: '', clearReprintPin: false,
@@ -70,6 +74,8 @@ export function Users() {
   }
 
   const rolConPin = ROLES_CON_PIN.includes(form.role)
+  // Administrador y dueño ya cobran sin tope; el permiso solo tiene sentido para los demás.
+  const rolConTope = !ROLES_SIN_TOPE.includes(form.role)
   const errorPin = rolConPin && !form.clearReprintPin && form.reprintPin && !PIN_VALIDO.test(form.reprintPin)
     ? 'El PIN debe ser de 4 a 8 dígitos.'
     : null
@@ -90,6 +96,7 @@ export function Users() {
         const payload: CreateUserPayload = {
           username: form.username, password: form.password, full_name: form.full_name || undefined,
           role: form.role, branch_id: form.branch_id ? Number(form.branch_id) : null,
+          precio_libre_pos: rolConTope && form.precioLibre,
         }
         if (reprintPin !== undefined) payload.reprint_pin = reprintPin
         await usersApi.create(payload)
@@ -98,6 +105,7 @@ export function Users() {
           full_name: form.full_name || undefined, role: form.role,
           branch_id: form.branch_id ? Number(form.branch_id) : null,
           is_active: form.is_active,
+          precio_libre_pos: rolConTope && form.precioLibre,
         }
         if (form.password) payload.password = form.password
         if (reprintPin !== undefined) payload.reprint_pin = reprintPin
@@ -263,6 +271,14 @@ export function Users() {
                   <input type="checkbox" id="active-chk" checked={form.is_active} onChange={(e) => f('is_active', e.target.checked)} className="w-4 h-4" />
                   <label htmlFor="active-chk" className="text-sm text-slate-400">Usuario activo</label>
                 </div>
+              )}
+              {rolConTope && (
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input type="checkbox" checked={form.precioLibre} onChange={(e) => f('precioLibre', e.target.checked)} className="w-4 h-4 mt-0.5" />
+                  <span className="text-sm text-slate-400">Precio libre en caja
+                    <span className="block text-[11px] text-slate-500">Esta persona pone el precio que quiera al cobrar, sin el tope de descuento del 50 %. Solo a ella; el resto de la sucursal sigue con el tope.</span>
+                  </span>
+                </label>
               )}
 
               {/* PIN de reimpresión: lo teclea el cajero en el POS para que un

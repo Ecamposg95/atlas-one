@@ -79,6 +79,11 @@ class User(Base):
     )
 
     is_active = Column(Boolean, default=True)
+    # Precio libre en caja POR PERSONA (2026-12-08): igual que
+    # `branches.precio_libre_pos`, pero solo para esta usuaria. En el cobro
+    # manda el precio del carrito sin el tope de descuento del 50 %. Lo
+    # concede el administrador desde Usuarios; apagado por omisión.
+    precio_libre_pos = Column(Boolean, default=False, nullable=False, server_default="false")
     branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

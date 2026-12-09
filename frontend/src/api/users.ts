@@ -11,6 +11,8 @@ export interface SystemUser {
   created_at: string
   /** Derivado: el backend nunca devuelve el hash ni el PIN en claro. */
   has_reprint_pin?: boolean
+  /** Precio libre en caja solo para esta persona: cobra sin el tope de descuento del 50 %. */
+  precio_libre_pos?: boolean
 }
 
 export interface CreateUserPayload {
@@ -21,6 +23,7 @@ export interface CreateUserPayload {
   branch_id?: number | null
   /** PIN de reimpresion, 4-8 digitos. Solo-escritura. */
   reprint_pin?: string
+  precio_libre_pos?: boolean
 }
 
 export interface UpdateUserPayload {
@@ -28,6 +31,7 @@ export interface UpdateUserPayload {
   role?: string
   branch_id?: number | null
   is_active?: boolean
+  precio_libre_pos?: boolean
   password?: string
   /** PIN de reimpresion: 4-8 digitos lo fija, "" lo borra, ausente no lo toca. */
   reprint_pin?: string

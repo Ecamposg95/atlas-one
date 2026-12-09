@@ -104,6 +104,8 @@ COLUMN_MIGRATIONS = [
     ("branches", "open_drawer_on_print", "ALTER TABLE branches ADD COLUMN open_drawer_on_print BOOLEAN NOT NULL DEFAULT TRUE;"),
     # Precio libre en caja (2026-12-02): el cobro respeta el precio del carrito sobre el precio fijo de sucursal.
     ("branches", "precio_libre_pos", "ALTER TABLE branches ADD COLUMN precio_libre_pos BOOLEAN NOT NULL DEFAULT FALSE;"),
+    # Precio libre en caja por usuaria (2026-12-08): lo mismo, pero para una sola persona.
+    ("users", "precio_libre_pos", "ALTER TABLE users ADD COLUMN precio_libre_pos BOOLEAN NOT NULL DEFAULT FALSE;"),
     # Cashier Cockpit (PR #165) — Branch.daily_sales_goal and Branch.closing_time
     ("branches", "daily_sales_goal", "ALTER TABLE branches ADD COLUMN daily_sales_goal NUMERIC(12,2);"),
     ("branches", "closing_time",     "ALTER TABLE branches ADD COLUMN closing_time TIME;"),

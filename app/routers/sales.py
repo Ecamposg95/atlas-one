@@ -541,10 +541,14 @@ def create_sale(
     # que la caja pone el precio y el descuento que quiera. Ahi manda el precio
     # del carrito aunque el producto tenga precio fijo, y no aplican ni el tope
     # de descuento por renglon ni el del descuento general. Se lee una vez;
-    # apagado (lo normal) todo sigue con sus topes.
-    _precio_libre = bool(db.query(Branch.precio_libre_pos).filter(
-        Branch.id == current_user.branch_id, Branch.organization_id == org_id,
-    ).scalar())
+    # apagado (lo normal) todo sigue con sus topes. El mismo permiso puede
+    # darse a UNA persona (`users.precio_libre_pos`, 2026-12-08) sin abrirlo a
+    # toda la sucursal.
+    _precio_libre = bool(getattr(current_user, "precio_libre_pos", False)) or bool(
+        db.query(Branch.precio_libre_pos).filter(
+            Branch.id == current_user.branch_id, Branch.organization_id == org_id,
+        ).scalar()
+    )
 
     # --- H-2 guard: rango del descuento global (0..50). >50 requiere supervisor. ---
     global_disc_pct = Decimal(str(sale_in.global_discount_pct or 0))
