@@ -11,7 +11,10 @@ from app.core.tenant_context import get_current_active_organization
 from app.core.security import get_current_user
 from app.models import User, Branch, Expense
 
-router = APIRouter()
+# Auditoría 2026-12-09: el módulo se encendía solo en la interfaz.
+from app.core.permissions import require_module
+
+router = APIRouter(dependencies=[Depends(require_module("finance"))])
 
 
 # ── Pydantic schemas ─────────────────────────────────────────────────────────

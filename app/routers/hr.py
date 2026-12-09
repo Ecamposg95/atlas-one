@@ -13,7 +13,13 @@ from app.schemas.hr import (
 from app.core.security import get_current_user
 from app.core.tenant_context import get_current_active_organization
 
+from app.core.permissions import require_module
+
 router = APIRouter()
+
+# Auditoría 2026-12-09: la gestión de RR.HH. exige el módulo encendido. «Mi
+# expediente» y la asistencia propia quedan abiertos (perfil de cada empleado).
+_MODULO_HR = Depends(require_module("hr"))
 
 # --- Employees Self-Service ---
 
@@ -67,7 +73,7 @@ def _org_branch_ids(db: Session, org_id: int) -> List[int]:
     """Devuelve los IDs de sucursales que pertenecen a la organización."""
     return [r[0] for r in db.query(Branch.id).filter(Branch.organization_id == org_id).all()]
 
-@router.post("/employees", response_model=EmployeeRead)
+@router.post("/employees", response_model=EmployeeRead, dependencies=[_MODULO_HR])
 def create_employee(
     emp: EmployeeCreate,
     db: Session = Depends(get_db),
@@ -87,7 +93,7 @@ def create_employee(
     db.refresh(new_emp)
     return new_emp
 
-@router.get("/employees", response_model=List[EmployeeRead])
+@router.get("/employees", response_model=List[EmployeeRead], dependencies=[_MODULO_HR])
 def list_employees(
     skip: int = 0,
     limit: int = 100,
@@ -102,7 +108,7 @@ def list_employees(
         q = q.filter(Employee.is_active == True)
     return q.offset(skip).limit(limit).all()
 
-@router.get("/employees/{emp_id}", response_model=EmployeeRead)
+@router.get("/employees/{emp_id}", response_model=EmployeeRead, dependencies=[_MODULO_HR])
 def get_employee(
     emp_id: int,
     db: Session = Depends(get_db),
@@ -118,7 +124,7 @@ def get_employee(
         raise HTTPException(404, "Empleado no encontrado")
     return emp
 
-@router.put("/employees/{emp_id}", response_model=EmployeeRead)
+@router.put("/employees/{emp_id}", response_model=EmployeeRead, dependencies=[_MODULO_HR])
 def update_employee(
     emp_id: int,
     emp_update: EmployeeUpdate,
@@ -141,7 +147,7 @@ def update_employee(
     return emp
 
 # --- Assignments ---
-@router.post("/employees/{emp_id}/assign", response_model=AssignmentRead)
+@router.post("/employees/{emp_id}/assign", response_model=AssignmentRead, dependencies=[_MODULO_HR])
 def assign_employee(
     emp_id: int,
     assignment: AssignmentCreate,
@@ -223,7 +229,7 @@ def check_out(
     db.refresh(attendance)
     return attendance
 
-@router.get("/attendance/report", response_model=List[AttendanceRead])
+@router.get("/attendance/report", response_model=List[AttendanceRead], dependencies=[_MODULO_HR])
 def get_attendance_report(
     start_date: date,
     end_date: date,

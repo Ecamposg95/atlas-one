@@ -448,12 +448,17 @@ async def forbidden_handler(request: Request, exc):
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
     # Log con traceback completo para que docker logs capture el error real.
+    # El texto de la excepción (SQL, datos) se queda en el log; al cliente solo
+    # le llega un código para buscarlo (auditoría 2026-12-09).
+    import uuid as _uuid
+    error_id = _uuid.uuid4().hex[:12]
     logging.getLogger("app.errors").exception(
-        "Unhandled exception on %s %s: %s", request.method, request.url.path, exc
+        "Unhandled exception error_id=%s on %s %s: %s",
+        error_id, request.method, request.url.path, exc,
     )
     return JSONResponse(
         status_code=500,
-        content={"detail": "Internal Server Error", "error": type(exc).__name__, "message": str(exc)},
+        content={"detail": f"Error interno del servidor (código {error_id}).", "error_id": error_id},
     )
 
 # ── React SPA catch-all ───────────────────────────────────────────────────────

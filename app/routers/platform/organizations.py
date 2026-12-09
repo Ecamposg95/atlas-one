@@ -202,6 +202,16 @@ def delete_organization(
             ).delete(synchronize_session=False)
         db.flush()
 
+        # Bodegas (2026-12-03): sus FKs apuntan a variantes, sucursales y
+        # usuarios, así que van antes que ellos (primero líneas, luego cabeceras).
+        from app.modules.bodegas.models import MovimientoBodega, MovimientoBodegaLinea
+        for modelo in (MovimientoBodegaLinea, MovimientoBodega):
+            if modelo.__tablename__ in existing_tables:
+                deleted[modelo.__tablename__] = db.query(modelo).filter(
+                    modelo.organization_id == org_id
+                ).delete(synchronize_session=False)
+                db.flush()
+
         # Cobro de suscripciones (megaplan F3): pagos → cargos → suscripción.
         # Apuntan a la organización y los pagos a users, así que van antes.
         from app.modules.suscripciones.models import CargoSuscripcion, PagoSuscripcion, Suscripcion

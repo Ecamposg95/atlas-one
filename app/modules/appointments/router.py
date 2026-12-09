@@ -35,7 +35,10 @@ from app.modules.appointments.schemas import (
     ServiceUpdate,
 )
 
-router = APIRouter()
+# Auditoría 2026-12-09: el módulo se encendía solo en la interfaz.
+from app.core.permissions import require_module
+
+router = APIRouter(dependencies=[Depends(require_module("appointments"))])
 
 
 def _org_id(user: User) -> int:

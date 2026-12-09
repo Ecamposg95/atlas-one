@@ -31,6 +31,21 @@ class PortalQuote(BaseModel):
 
 # --- Endpoints ---
 
+def _mis_clientes(db: Session, user: User, org_id: Optional[int] = None):
+    """Perfiles de cliente de `user`: su correo, y SOLO en las organizaciones
+    donde tiene membresía activa. Auditoría 2026-12-09: antes se buscaba el
+    correo en todas las organizaciones, y como el registro del portal no
+    verifica el correo, cualquiera veía saldos y movimientos ajenos."""
+    from app.models.users import UserOrganization
+    orgs = db.query(UserOrganization.organization_id).filter(
+        UserOrganization.user_id == user.id, UserOrganization.is_active == True,  # noqa: E712
+    )
+    q = db.query(Customer).filter(Customer.email == user.username, Customer.organization_id.in_(orgs))
+    if org_id:
+        q = q.filter(Customer.organization_id == org_id)
+    return q.all()
+
+
 @router.get("/accounts", response_model=List[LinkedAccount])
 def get_my_accounts(
     db: Session = Depends(get_db),
@@ -53,14 +68,14 @@ def get_my_accounts(
     # Based on models/crm.py, Customer inherits TenantMixin. 
     # We will try to query generic Customer filtering by email.
     
-    customers = db.query(Customer).filter(Customer.email == email).all()
-    
+    customers = _mis_clientes(db, current_user)
+
     accounts = []
     
     # If Admin testing (no customer profiles found)
     if not customers and current_user.role in [Role.ADMINISTRADOR, Role.DUEÑO, Role.GERENTE]:
         # Return a dummy account using the current context organization
-        org = db.query(Organization).get(1) # Fallback to ID 1 or current context
+        org = None  # sin perfil de cliente: cuenta de muestra, sin nombre de otra organización
         return [LinkedAccount(
             organization_id=org.id if org else 1,
             organization_name=org.name if org else "Demo Organization",
@@ -96,13 +111,8 @@ def get_my_balance(
     Get balance for a specific organization or the aggregated total (if no org_id).
     For MVP, if no org_id, picking the first found or largest debt.
     """
-    email = current_user.username
-    query = db.query(Customer).filter(Customer.email == email)
-    if org_id:
-        query = query.filter(Customer.organization_id == org_id)
-        
-    customers = query.all()
-    
+    customers = _mis_clientes(db, current_user, org_id)
+
     if not customers:
         if current_user.role in [Role.ADMINISTRADOR, Role.DUEÑO]:
              return CustomerBalance(customer_id=0, current_balance=0.00, last_updated=datetime.now())
@@ -126,9 +136,8 @@ def get_my_quotes(
     """
     Get recent quotes/documents for the user.
     """
-    email = current_user.username
-    customers = db.query(Customer).filter(Customer.email == email).all()
-    
+    customers = _mis_clientes(db, current_user)
+
     customer_ids = [c.id for c in customers]
     
     if not customer_ids:
@@ -175,12 +184,7 @@ def get_my_transactions(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    email = current_user.username
-    query = db.query(Customer).filter(Customer.email == email)
-    if org_id:
-        query = query.filter(Customer.organization_id == org_id)
-    
-    customers = query.all()
+    customers = _mis_clientes(db, current_user, org_id)
     if not customers:
         if current_user.role in [Role.ADMINISTRADOR, Role.DUEÑO]: return []
         raise HTTPException(404, "No Transactions")

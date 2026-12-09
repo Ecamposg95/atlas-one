@@ -125,12 +125,21 @@ def portal_register(payload: PortalRegister, db: Session = Depends(get_db)):
     # Link to org
     db.add(UserOrganization(user_id=user.id, organization_id=org.id, is_active=True, org_role="MEMBER"))
 
-    # Create matching Customer
+    # Create matching Customer. Si la tienda ya tiene un cliente con ese correo,
+    # el registro público NO se liga a él (el correo no se verifica): vería su
+    # saldo y sus movimientos. Ese acceso lo da la tienda desde Clientes
+    # (auditoría 2026-12-09).
     cust = (
         db.query(Customer)
         .filter(Customer.organization_id == org.id, Customer.email == payload.email)
         .first()
     )
+    if cust is not None:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Ya eres cliente de esta tienda: pide en tienda tu acceso al portal.",
+        )
     if cust is None:
         cust = Customer(
             organization_id=org.id,
