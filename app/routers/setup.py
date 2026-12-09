@@ -11,11 +11,14 @@ from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models import User, Organization
+from app.models.users import PlatformRole
 from app.models.modules import IndustryPreset
 from app.models.organization import IndustryType
 from app.core.tenant_context import get_current_active_organization
 
 router = APIRouter()
+
+GIROS_DE_PLATAFORMA = frozenset({"ATLAS_ONE_ENTERPRISE", "ENTERPRISE"})
 
 
 class SetupInitializeRequest(BaseModel):
@@ -41,6 +44,11 @@ def initialize_preset(
             detail="Solo administradores pueden configurar la organización.",
         )
 
+    # ENTERPRISE (todo el catálogo) nunca es de autoservicio (auditoría 2026-12-09).
+    if (payload.industry_type in GIROS_DE_PLATAFORMA
+            and getattr(current_user, "platform_role", None) != PlatformRole.SUPERADMIN):
+        raise HTTPException(status_code=403, detail="Ese giro lo asigna Atlas ONE.")
+
     preset = (
         db.query(IndustryPreset)
         .filter(IndustryPreset.industry_type == payload.industry_type)
@@ -55,6 +63,18 @@ def initialize_preset(
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
+
+    # Auditoría 2026-12-09: el giro decide qué módulos se pueden encender
+    # (`modulos_permitidos`). El cliente lo elige una sola vez, en el primer
+    # arranque; después lo cambia la plataforma.
+    es_plataforma = getattr(current_user, "platform_role", None) == PlatformRole.SUPERADMIN
+    actual = getattr(org.industry_type, "value", org.industry_type)
+    if not es_plataforma:
+        if actual and actual != payload.industry_type:
+            raise HTTPException(
+                status_code=409,
+                detail="El giro ya está configurado. Para cambiarlo contacta a soporte de Atlas ONE.",
+            )
 
     org.industry_type = payload.industry_type
     db.commit()

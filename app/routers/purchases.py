@@ -16,7 +16,10 @@ from app.models import (
 )
 from app.crud.products import get_variant_if_visible
 
-router = APIRouter()
+# Auditoría 2026-12-09: el módulo se encendía solo en la interfaz.
+from app.core.permissions import require_module
+
+router = APIRouter(dependencies=[Depends(require_module("purchasing"))])
 
 
 # ── Pydantic schemas ────────────────────────────────────────────────────────
