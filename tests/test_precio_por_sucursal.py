@@ -64,9 +64,23 @@ def _encender(db, org):
 
 
 # ── Apagado: el comportamiento de siempre ────────────────────────────────────
-def test_apagado_la_cajera_cambia_el_precio_base(client, db, org, tienda, branch_a, branch_b, auth_cajero_a):
+def test_apagado_la_cajera_no_cambia_el_precio_de_lista(client, db, org, tienda, branch_a, auth_cajero_a):
+    # Auditoría A3 (2026-12-09): apagado, el precio que edita es el de TODA la
+    # organización; eso es del gerente o el administrador.
     p, v_m, _ = tienda
     r = client.put(f"/api/products/{p.id}", json={"price": 800}, headers=_h(auth_cajero_a, org))
+    assert r.status_code == 403, r.text
+    db.expire_all()
+    assert db.get(ProductVariant, v_m.id).price == Decimal("1000")
+    # Mandar el mismo precio (el formulario siempre lo manda) no es un cambio.
+    r = client.put(f"/api/products/{p.id}", json={"price": 1000, "name": "Renombrada"},
+                   headers=_h(auth_cajero_a, org))
+    assert r.status_code == 200, r.text
+
+
+def test_apagado_el_gerente_cambia_el_precio_base(client, db, org, tienda, branch_a, branch_b, auth_gerente_a):
+    p, v_m, _ = tienda
+    r = client.put(f"/api/products/{p.id}", json={"price": 800}, headers=_h(auth_gerente_a, org))
     assert r.status_code == 200, r.text
     db.expire_all()
     assert db.get(ProductVariant, v_m.id).price == Decimal("800")

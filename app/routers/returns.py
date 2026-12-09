@@ -125,6 +125,22 @@ def create_new_return(
         return_in.cash_session_id = mi_turno
     elif return_in.cash_session_id is None:
         return_in.cash_session_id = mi_turno
+    elif return_in.cash_session_id != mi_turno:
+        # Auditoría A1 (2026-12-09): el turno que manda la pantalla tiene que
+        # ser de esta organización y de la sucursal de la venta o de quien
+        # devuelve; si no, la salida de efectivo descuadraba el corte de otra
+        # sucursal u otra organización al aprobar.
+        from app.models.cash import CashSession
+        valido = db.query(CashSession.id).filter(
+            CashSession.id == return_in.cash_session_id,
+            CashSession.organization_id == org_id,
+            CashSession.branch_id.in_({sale.branch_id, current_user.branch_id} - {None}),
+        ).first()
+        if valido is None:
+            raise HTTPException(
+                status_code=400,
+                detail="El turno de caja indicado no es de esta sucursal.",
+            )
 
     try:
         creada = crud_returns.create_return(

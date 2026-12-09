@@ -59,9 +59,11 @@ def test_a7_el_alta_con_portal_vincula_al_usuario_con_la_organizacion(
     # Y el cliente ya resuelve su tenant: antes CUALQUIER endpoint org-scoped
     # respondía 403 ("User belongs to no active organizations").
     token = {"Authorization": f"Bearer {create_access_token({'sub': portal_user.username})}"}
-    r2 = client.get("/api/customers/stats", headers=_h(token, org))
+    # El probe es un endpoint org-scoped que el cliente SÍ alcanza: desde C1
+    # (2026-12-09) la cuenta CLIENTE está confinada a su portal.
+    r2 = client.get("/api/announcements/active", headers=_h(token, org))
     assert r2.status_code == 200, r2.text
-    r3 = client.get("/api/customers/stats", headers=token)  # sin header de org
+    r3 = client.get("/api/announcements/active", headers=token)  # sin header de org
     assert r3.status_code == 200, r3.text
 
 

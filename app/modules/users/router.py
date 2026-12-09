@@ -320,6 +320,17 @@ def update_user(
         except plans.LimitePlanAlcanzado as e:
             raise HTTPException(status_code=403, detail=str(e))
 
+    # Auditoría A2 (2026-12-09): misma regla que el alta. Sin esto el admin de
+    # una organización apuntaba a su empleado a una sucursal ajena y los
+    # endpoints que filtran por `current_user.branch_id` (cortes, abrir caja)
+    # cruzaban de tenant.
+    if update_data.get("branch_id") is not None:
+        br = db.query(Branch).filter(
+            Branch.id == update_data["branch_id"], Branch.organization_id == org_id,
+        ).first()
+        if not br:
+            raise HTTPException(status_code=400, detail="La sucursal no pertenece a la organización activa")
+
     for field, value in update_data.items():
         if hasattr(user_db, field):
             setattr(user_db, field, value)

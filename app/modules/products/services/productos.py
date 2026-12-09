@@ -24,7 +24,7 @@ from app.services.metricas_ventas import ve_costos
 
 from .codigos import asignar_barcode_interno, sku_de_copia, validar_barcode_libre, validar_sku_unico
 from .comun import MANAGER_ROLES, variante_principal, variantes_vivas
-from .precio_sucursal import fijar_precio_de_sucursal, sucursal_del_precio
+from .precio_sucursal import exigir_cambio_de_precio_de_lista, fijar_precio_de_sucursal, sucursal_del_precio
 from .precios import armar_empaques, armar_escalones
 from .sucursales import (
     armar_estado_por_sucursal, copiar_estado_por_sucursal, registrar_stock_inicial, resolver_sucursales_destino,
@@ -309,6 +309,9 @@ def actualizar_producto(db: Session, org_id: int, user: User, product_id: str, d
     v = variante_principal(producto)
     if v is not None:
         sucursal_precio = sucursal_del_precio(db, org_id, user, v)
+        if datos.price is not None and sucursal_precio is None:
+            destino = variantes_vivas(producto) if datos.precio_a_todas_las_tallas else [v]
+            exigir_cambio_de_precio_de_lista(user, destino, datos.price)
         _editar_principal(db, org_id, producto, v, datos, enviados, sucursal_precio)
         # Ya con la ficha y la principal editadas: la clasificación fiscal debe
         # cobrar igual que las banderas de TODAS las variantes vivas. El
