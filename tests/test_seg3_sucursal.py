@@ -20,6 +20,9 @@ from tests.conftest import _auth_header, _make_user
 from tests.test_reports_dashboard import _v, _venta
 
 
+# El admin ya no salta `require_module` (hueco 7): la tienda trae sus módulos.
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 @pytest.fixture()
 def ventas_a_y_b(db, org, branch_a, branch_b, cajero_a, products_setup):
     """Venta de 100 en la sucursal A y de 200 en la B (hoy)."""

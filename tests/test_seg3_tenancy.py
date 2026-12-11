@@ -18,6 +18,14 @@ from app.modules.customers.models import Customer
 from conftest import _make_product, _make_user
 
 
+# El admin ya no salta `require_module` (hueco 7): la tienda de estas pruebas
+# trae encendidos los módulos que tocan (cotizaciones, agenda, RR.HH., entradas).
+@pytest.fixture(autouse=True)
+def _modulos(client, db, org):
+    from conftest import MODULOS_DE_TIENDA, encender_modulos
+    encender_modulos(db, org, *MODULOS_DE_TIENDA, "quotes", "appointments", "hr", "logistics", "warehouse")
+
+
 def _h(auth, org):
     return {**auth, "X-Organization-ID": str(org.id)}
 
