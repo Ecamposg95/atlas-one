@@ -8,6 +8,10 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.tenant_query import _resolve_org_id, get_tenant_scoped, scoped_query
+from app.core.tenant_refs import exigir_de_la_org, exigir_varios_de_la_org
+from app.models import Department, ParkedTicket, ProductVariant
+from app.models.organization import Branch
+from app.modules.tables.models import DiningTable
 from app.models import User
 from app.modules.kitchen import services
 from app.modules.kitchen.models import (
@@ -64,7 +68,9 @@ def create_station(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    s = KitchenStation(organization_id=_org_id(current_user), **payload.model_dump())
+    org_id = _org_id(current_user)
+    exigir_de_la_org(db, Branch, payload.branch_id, org_id, detalle="Sucursal no encontrada")
+    s = KitchenStation(organization_id=org_id, **payload.model_dump())
     db.add(s)
     db.commit()
     db.refresh(s)
@@ -119,7 +125,10 @@ def create_route(
 ):
     # Verify the station belongs to the tenant.
     get_tenant_scoped(db, KitchenStation, payload.station_id, current_user)
-    r = KitchenRoute(organization_id=_org_id(current_user), **payload.model_dump())
+    org_id = _org_id(current_user)
+    exigir_de_la_org(db, Branch, payload.branch_id, org_id, detalle="Sucursal no encontrada")
+    exigir_de_la_org(db, Department, payload.department_id, org_id, detalle="Departamento no encontrado")
+    r = KitchenRoute(organization_id=org_id, **payload.model_dump())
     db.add(r)
     db.commit()
     db.refresh(r)
@@ -145,9 +154,18 @@ def fire_ticket(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    org_id = _org_id(current_user)
+    # Hueco 6: todo id del cuerpo debe ser de la organización activa.
+    exigir_de_la_org(db, Branch, payload.branch_id, org_id, detalle="Sucursal no encontrada")
+    exigir_de_la_org(db, DiningTable, payload.table_id, org_id, detalle="Mesa no encontrada")
+    exigir_de_la_org(db, ParkedTicket, payload.parked_ticket_id, org_id, detalle="Cuenta no encontrada")
+    exigir_varios_de_la_org(db, ProductVariant, [it.variant_id for it in payload.items], org_id,
+                            detalle="Producto no encontrado")
+    exigir_varios_de_la_org(db, KitchenStation, [it.station_id for it in payload.items], org_id,
+                            detalle="Estación no encontrada")
     ticket = services.fire_ticket(
         db,
-        organization_id=_org_id(current_user),
+        organization_id=org_id,
         branch_id=payload.branch_id,
         user_id=current_user.id,
         items=payload.items,

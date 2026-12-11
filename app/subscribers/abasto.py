@@ -53,6 +53,9 @@ def check_reorder_levels(event: SalesDocumentCreated):
                 if not existing:
                     # 4. Generate Recommendation (Event-Driven Decision)
                     rec = PurchaseRecommendation(
+                        # Sin esto las 67 recomendaciones de producción
+                        # quedaron con organization_id NULL (hueco 6).
+                        organization_id=stock_record.organization_id,
                         variant_id=variant_id,
                         branch_id=stock_record.branch_id,
                         trigger_event_id=event.event_id,

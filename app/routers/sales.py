@@ -1533,6 +1533,11 @@ def park_ticket(
 
     hours = payload.expires_in_hours or 24
     expires = datetime.now(timezone.utc) + timedelta(hours=hours)
+    # Hueco 6: el cliente de la cuenta pausada debe ser de esta organización.
+    if payload.customer_id and db.query(Customer.id).filter(
+        Customer.id == payload.customer_id, Customer.organization_id == org_id,
+    ).first() is None:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado en esta organización")
 
     pt = ParkedTicket(
         organization_id=org_id,

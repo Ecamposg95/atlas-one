@@ -90,13 +90,18 @@ def create_adjustment(
 
     # A2-10: Non-admins no pueden ajustar stock de otras sucursales —
     # se ignora `adj.branch_id` y se fuerza `user.branch_id`.
+    # Hueco 6: la sucursal elegida debe ser de la organización activa.
     if _is_admin(current_user):
         target_branch_id = adj.branch_id if adj.branch_id else current_user.branch_id
     else:
         if not current_user.branch_id:
             raise HTTPException(403, "Tu usuario no tiene sucursal asignada")
         target_branch_id = current_user.branch_id
-    
+    if target_branch_id and db.query(Branch.id).filter(
+        Branch.id == target_branch_id, Branch.organization_id == org_id,
+    ).first() is None:
+        raise HTTPException(404, "Sucursal no encontrada")
+
     movement = aplicar_ajuste(
         db, org_id=org_id, branch_id=target_branch_id, variant_id=adj.variant_id,
         user_id=current_user.id, quantity=adj.quantity, reason=adj.reason, notes=adj.notes,

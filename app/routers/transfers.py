@@ -91,7 +91,17 @@ def fulfill_transfer(
     order = db.query(TransferOrder).filter(TransferOrder.id == id, TransferOrder.organization_id == org_id).first()
     if not order:
         raise HTTPException(404, "Transfer order not found")
-        
+    # Hueco 6: la sucursal origen y cada renglón deben ser de ESTA orden (y,
+    # por tanto, de la organización). Un `transfer_line_id` ajeno sumaba lo
+    # recibido a la orden de otra tienda.
+    if db.query(Branch.id).filter(
+        Branch.id == fulfillment_in.source_branch_id, Branch.organization_id == org_id,
+    ).first() is None:
+        raise HTTPException(404, "Sucursal no encontrada")
+    renglones = {l.id for l in order.lines}
+    if any(fl.transfer_line_id not in renglones for fl in fulfillment_in.lines):
+        raise HTTPException(404, "Renglón no encontrado en esta orden")
+
     new_fulfillment = TransferFulfillment(
         organization_id=org_id,
         transfer_id=id,

@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.tenant_query import _resolve_org_id, get_tenant_scoped, scoped_query
+from app.core.tenant_refs import exigir_de_la_org, exigir_usuario_de_la_org
+from app.models.organization import Branch
+from app.modules.customers.models import Customer
 from app.models import User
 from app.modules.tables import services
 from app.modules.tables.models import DiningArea, DiningTable, TableStatus
@@ -53,7 +56,9 @@ def create_area(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    area = DiningArea(organization_id=_org_id(current_user), **payload.model_dump())
+    org_id = _org_id(current_user)
+    exigir_de_la_org(db, Branch, payload.branch_id, org_id, detalle="Sucursal no encontrada")
+    area = DiningArea(organization_id=org_id, **payload.model_dump())
     db.add(area)
     db.commit()
     db.refresh(area)
@@ -68,7 +73,10 @@ def update_area(
     current_user: User = Depends(get_current_user),
 ):
     area = get_tenant_scoped(db, DiningArea, area_id, current_user)
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    cambios = payload.model_dump(exclude_unset=True)
+    if cambios.get("branch_id") is not None:
+        exigir_de_la_org(db, Branch, cambios["branch_id"], area.organization_id, detalle="Sucursal no encontrada")
+    for k, v in cambios.items():
         setattr(area, k, v)
     db.commit()
     db.refresh(area)
@@ -84,6 +92,14 @@ def delete_area(
     area = get_tenant_scoped(db, DiningArea, area_id, current_user)
     area.is_active = False
     db.commit()
+
+
+def _validar_refs_de_mesa(db: Session, org_id: int, datos: dict) -> None:
+    """Sucursal y área de la mesa deben ser de la organización (hueco 6)."""
+    if datos.get("branch_id") is not None:
+        exigir_de_la_org(db, Branch, datos["branch_id"], org_id, detalle="Sucursal no encontrada")
+    if datos.get("area_id") is not None:
+        exigir_de_la_org(db, DiningArea, datos["area_id"], org_id, detalle="Área no encontrada")
 
 
 # ── Tables (floor plan) ───────────────────────────────────────────────────────
@@ -110,7 +126,9 @@ def create_table(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    table = DiningTable(organization_id=_org_id(current_user), **payload.model_dump())
+    org_id = _org_id(current_user)
+    _validar_refs_de_mesa(db, org_id, payload.model_dump())
+    table = DiningTable(organization_id=org_id, **payload.model_dump())
     db.add(table)
     db.commit()
     db.refresh(table)
@@ -125,7 +143,9 @@ def update_table(
     current_user: User = Depends(get_current_user),
 ):
     table = get_tenant_scoped(db, DiningTable, table_id, current_user)
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    cambios = payload.model_dump(exclude_unset=True)
+    _validar_refs_de_mesa(db, table.organization_id, cambios)
+    for k, v in cambios.items():
         setattr(table, k, v)
     db.commit()
     db.refresh(table)
@@ -155,6 +175,7 @@ def open_table(
     current_user: User = Depends(get_current_user),
 ):
     table = get_tenant_scoped(db, DiningTable, table_id, current_user)
+    exigir_de_la_org(db, Customer, payload.customer_id, table.organization_id, detalle="Cliente no encontrado")
     return services.open_table(
         db, table, user_id=current_user.id, customer_id=payload.customer_id
     )
@@ -190,6 +211,7 @@ def assign_server(
     current_user: User = Depends(get_current_user),
 ):
     table = get_tenant_scoped(db, DiningTable, table_id, current_user)
+    exigir_usuario_de_la_org(db, payload.server_user_id, table.organization_id, detalle="Mesero no encontrado")
     return services.assign_server(db, table, payload.server_user_id)
 
 
