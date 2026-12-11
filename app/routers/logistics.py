@@ -21,6 +21,8 @@ from app.core.security import get_current_user
 from app.models import User
 from app.core.tenant_context import get_current_active_organization
 from app.core.permissions import require_module
+from app.core.tenant_refs import exigir_de_la_org
+from app.models.organization import Branch
 
 # El menú cuelga «Cajas y contenedores» de `logistics`; `warehouse` es la clave
 # vieja que pedía este backend (ESTADO-DE-MODULOS §4.1). Abren las dos para que
@@ -286,6 +288,10 @@ def add_shipment_item(
     s = _get_shipment_or_404(db, id, org_id)
     if s.status == "RECEIVED":
         raise HTTPException(400, "No se puede modificar una entrada ya recibida")
+    # Hueco 6: la respuesta enseña SKU/código de la variante y medidas de la
+    # caja; las dos deben ser de la organización activa.
+    exigir_de_la_org(db, ProductVariant, item.variant_id, org_id, detalle="Producto no encontrado")
+    exigir_de_la_org(db, BoxType, item.box_type_id, org_id, detalle="Caja no encontrada")
     new_item = ShipmentItem(
         shipment_id=id,
         **item.dict(),

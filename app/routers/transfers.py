@@ -128,7 +128,12 @@ def fulfill_transfer(
     # y, para quien no es de oficina, la suya.
     _sucursal_de_la_org(db, org_id, fulfillment_in.source_branch_id)
     _exigir_su_sucursal(current_user, fulfillment_in.source_branch_id)
-        
+    # Hueco 6: cada renglón debe ser de ESTA orden. Un `transfer_line_id`
+    # ajeno sumaba lo recibido a la orden de otra tienda.
+    renglones = {l.id for l in order.lines}
+    if any(fl.transfer_line_id not in renglones for fl in fulfillment_in.lines):
+        raise HTTPException(404, "Renglón no encontrado en esta orden")
+
     new_fulfillment = TransferFulfillment(
         organization_id=org_id,
         transfer_id=id,

@@ -21,6 +21,7 @@ from app.utils.folios import get_next_folio
 from app.utils.pdf_generator import generate_quote_pdf
 
 from app.core.permissions import require_module
+from app.core.tenant_refs import exigir_de_la_org
 
 router = APIRouter(dependencies=[Depends(require_module("quotes"))])
 
@@ -34,6 +35,8 @@ def create_quote(
     """Crea una cotización (No afecta stock ni caja)."""
     if not quote_in.items:
         raise HTTPException(status_code=400, detail="La cotización está vacía")
+    # Hueco 6: `customers.id` es global; uno ajeno enseñaba su nombre en el detalle.
+    exigir_de_la_org(db, Customer, quote_in.customer_id, org_id, detalle="Cliente no encontrado")
 
     # Calcular folio de cotización
     next_folio = get_next_folio(db, branch_id=current_user.branch_id, series="Q")
@@ -340,6 +343,7 @@ def update_quote(
 
     # Update Header
     if quote_in.customer_id:
+        exigir_de_la_org(db, Customer, quote_in.customer_id, org_id, detalle="Cliente no encontrado")
         quote.customer_id = quote_in.customer_id
 
     # Update Items: Strategy -> Delete all existing lines and recreate.

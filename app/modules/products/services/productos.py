@@ -304,6 +304,13 @@ def actualizar_producto(db: Session, org_id: int, user: User, product_id: str, d
         datos = datos.model_copy(update={"cost": None})
 
     enviados = datos.model_fields_set
+    # Hueco 6: igual que en el alta, el departamento y la marca deben ser de la
+    # org (la ficha devuelve el departamento con su nombre).
+    validar_departamento_y_marca(
+        db, org_id,
+        datos.department_id if "department_id" in enviados else None,
+        datos.brand_id if "brand_id" in enviados else None,
+    )
     _editar_ficha(producto, datos, enviados)
 
     v = variante_principal(producto)

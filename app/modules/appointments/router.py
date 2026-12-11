@@ -12,7 +12,9 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.tenant_query import _resolve_org_id, get_tenant_scoped, scoped_query
-from app.models import User
+from app.core.tenant_refs import exigir_de_la_org, exigir_usuario_de_la_org
+from app.models.organization import Branch
+from app.models import Customer, SalesDocument, User
 from app.modules.appointments.models import (
     Professional,
     ProfessionalBlock,
@@ -71,7 +73,9 @@ def create_resource(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    r = Resource(organization_id=_org_id(current_user), **payload.model_dump())
+    org_id = _org_id(current_user)
+    exigir_de_la_org(db, Branch, payload.branch_id, org_id, detalle="Sucursal no encontrada")
+    r = Resource(organization_id=org_id, **payload.model_dump())
     db.add(r)
     db.commit()
     db.refresh(r)
@@ -133,7 +137,12 @@ def create_professional(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    p = Professional(organization_id=_org_id(current_user), **payload.model_dump())
+    org_id = _org_id(current_user)
+    # Hueco 6: el listado enseña el nombre del usuario ligado.
+    exigir_usuario_de_la_org(db, payload.user_id, org_id)
+    exigir_de_la_org(db, Branch, payload.branch_id, org_id, detalle="Sucursal no encontrada")
+    exigir_de_la_org(db, Resource, payload.default_resource_id, org_id, detalle="Recurso no encontrado")
+    p = Professional(organization_id=org_id, **payload.model_dump())
     db.add(p)
     db.commit()
     db.refresh(p)
@@ -148,6 +157,7 @@ def update_professional(
     current_user: User = Depends(get_current_user),
 ):
     p = get_tenant_scoped(db, Professional, prof_id, current_user)
+    exigir_de_la_org(db, Resource, payload.default_resource_id, p.organization_id, detalle="Recurso no encontrado")
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(p, k, v)
     db.commit()
@@ -492,6 +502,9 @@ def create_appointment(
     org_id = _org_id(current_user)
     # Verify professional + customer + branch belong to org
     pro = get_tenant_scoped(db, Professional, payload.professional_id, current_user)
+    exigir_de_la_org(db, Branch, payload.branch_id, org_id, detalle="Sucursal no encontrada")
+    exigir_de_la_org(db, Customer, payload.customer_id, org_id, detalle="Cliente no encontrado")
+    exigir_de_la_org(db, Resource, payload.resource_id, org_id, detalle="Recurso no encontrado")
     svcs = _services_or_422(db, org_id, payload.service_ids)
 
     acquire_professional_lock(db, payload.professional_id)
@@ -553,6 +566,8 @@ def update_appointment(
     org_id = appt.organization_id
     changed_time = False
 
+    exigir_de_la_org(db, Professional, payload.professional_id, org_id, detalle="Profesional no encontrado")
+    exigir_de_la_org(db, Resource, payload.resource_id, org_id, detalle="Recurso no encontrado")
     if payload.professional_id is not None:
         appt.professional_id = payload.professional_id
     if payload.resource_id is not None:
@@ -641,6 +656,10 @@ def complete_appointment(
             status_code=409,
             detail=f"Invalid transition from {appt.status.value} to COMPLETED",
         )
+    exigir_de_la_org(db, SalesDocument, payload.sales_document_id, appt.organization_id,
+                     detalle="Venta no encontrada")
+    exigir_de_la_org(db, Professional, payload.actual_professional_id, appt.organization_id,
+                     detalle="Profesional no encontrado")
     if payload.sales_document_id is not None:
         appt.sales_document_id = payload.sales_document_id
     if payload.actual_professional_id is not None:
