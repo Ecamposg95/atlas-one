@@ -7,7 +7,7 @@ Catálogo de endpoints por dominio. Todos bajo `/api`. Swagger vivo en `/docs`. 
 - Rol entre corchetes = restricción de rol en el endpoint. `[module:x]` = requiere módulo habilitado (`require_module`).
 - HQ = ADMINISTRADOR/DUEÑO (org-wide); branch = GERENTE/CAJERO (limitado a su sucursal).
 
-> ⚠️ Qué routers exigen módulo: tabla de [`RBAC.md` §3.B](RBAC.md) (al 2026-12-09: pos, quotes, logistics/warehouse, crm, catalog, variants, inventory en conteos, labels, purchasing, finance, appointments y la gestión de hr). Caja, devoluciones, traspasos, inventario, reportes y todos los gastro solo piden auth + tenant scope. ADMIN/DUEÑO hacen bypass del gating por módulo.
+> ⚠️ Qué routers exigen módulo: tabla de [`RBAC.md` §3.B](RBAC.md) (al 2026-12-09: pos, quotes, logistics/warehouse, crm, catalog, variants, inventory en conteos, labels, purchasing, finance, appointments y la gestión de hr). Caja, devoluciones, traspasos, inventario, reportes y todos los gastro solo piden auth + tenant scope. Desde 2026-12-11 el gating por módulo aplica también a ADMIN/DUEÑO; solo el SUPERADMIN de plataforma pasa.
 
 ---
 
@@ -455,7 +455,7 @@ Lo que **Atlas le cobra a cada tienda**. No es CRM Cobranza (`/api/customers/…
 - **Campos nuevos** (2026-09-30): `GET /api/platform/organizations/{id}/modules` devuelve por módulo `plan_minimo` (clave del plan que lo incluye, o `null` si es base o del preset) y `permitido_por_plan` (bool: base ∪ preset ∪ plan actual); `GET /api/platform/organizations/{id}/upsell-recommendations` devuelve `plan_minimo` por recomendación.
 - **`convert-to-sale` de quotes NO dispara el evento outbox** (a diferencia de `create_sale`): no descuenta insumos ni libera mesa. Tampoco congela `usd_rate` ni comisión de tarjeta (ambos son exclusivos de `create_sale`).
 - **`GET /api/products/search` es inalcanzable** (preexistente, hallado 2026-09-21): `core.router` monta `/{product_id}` antes que `search.router` en `app/modules/products/router/__init__.py`, así que cualquier ruta declarada en `search.py` queda tapada por el match de `/{product_id}`.
-- **Las mutaciones de `/products/{id}/variants` y `/products/variants/{id}`** exigen `require_module("variants")`; los endpoints de `barcodes.py` no lo exigen (solo rol donde aplica). Recuerda que ADMIN/DUEÑO hacen bypass de `require_module` en general (RBAC.md §5): un admin de una org sin el módulo `variants` activo puede llamar el endpoint de variantes a mano aunque la UI no se lo muestre.
+- **Alta y retiro de tallas** (`POST /products/{id}/variants`, `DELETE /products/variants/{id}`) exigen `require_module("variants")`. **`PUT /products/variants/{id}`** exige `catalog`, y `variants` solo si el producto tiene más de una variante viva o la petición cambia color/talla (editar la variante única es editar el producto: conteo, escáner). Los endpoints de `barcodes.py` no lo exigen (solo rol donde aplica). Desde 2026-12-11 ADMIN/DUEÑO ya no hacen bypass (RBAC.md §5, hueco 7).
 - **Endpoints sin `get_current_user`** (solo `org_id`, menor atribución de auditoría): `returns:/stats`, `purchases:/stats,/,/{id}`, `expenses:/stats,/categories,/`, `transfers:/,/{id}/fulfill`. Logistics `/containers`,`/boxes` no tienen ni org (sin tenant scope).
 - **Debug prints en prod**: `sales.py` (export CSV), `quotes.py` (create).
 - **Definición de "HQ" divergente**: `reports/dashboard` y `command-center` excluyen GERENTE; pero `sales-by-hour`/`by-waiter`/`export-csv` lo incluyen como HQ.

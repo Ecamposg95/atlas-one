@@ -10,6 +10,10 @@ from app.models.modules import IndustryPreset, Module
 from app.models.organization import Organization
 from app.modules.products.imagenes import backfill_imagenes
 from app.services.capabilities_service import seed_global_modules
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def _h(auth, org):

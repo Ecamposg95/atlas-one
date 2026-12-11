@@ -1,7 +1,8 @@
 """Variantes de color/talla (preset boutique).
 
-Las tiendas ATLAS_POS siguen con una variante "Estándar" por producto y nunca
-llaman estos endpoints. Aqui vive todo lo que crea, edita o retira variantes;
+Las tiendas ATLAS_POS siguen con una variante "Estándar" por producto; de aquí
+solo usan `PUT /variants/{id}` sobre esa variante (ligar un código desde el conteo
+o el escáner), que por eso pide `catalog` y no `variants`. Aqui vive todo lo que crea, edita o retira variantes;
 `create_product` (core.py) delega en `crear_variantes` para `extra_variants`.
 """
 from __future__ import annotations
@@ -13,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.permissions import require_module
+from app.core.permissions import exigir_modulo, require_module
 from app.core.security import get_current_user
 from app.core.tenant_context import get_current_active_organization
 from app.models import Product, ProductBranchStatus, ProductVariant, StockOnHand, User
@@ -110,8 +111,15 @@ def crear_variantes_endpoint(
     return _leer(db, current_user, org_id, product_id)
 
 
+# Editar la variante ÚNICA de un producto (código de barras, SKU, precio) es
+# editar el producto: lo usan el conteo al ligar un código, la ficha del conteo
+# y el escáner, en cualquier giro. Por eso la puerta es `catalog`, y `variants`
+# solo se exige cuando de verdad hay tallas: el producto ya tiene más de una
+# variante viva o la petición le cambia color/talla (2026-12-11, al quitar el
+# bypass de ADMINISTRADOR/DUEÑO en `require_module`; antes solo el admin podía
+# ligar un código en una tienda sin el módulo de variantes).
 @router.put("/variants/{variant_id}", response_model=ProductRead,
-            dependencies=[Depends(require_module("variants"))])
+            dependencies=[Depends(require_module("catalog"))])
 def editar_variante(
     variant_id: str,
     body: ProductVariantUpdate,
@@ -122,6 +130,14 @@ def editar_variante(
     _exigir_rol_avanzado(current_user, "editar variantes")
     v = _variante_de_la_org(db, org_id, variant_id)
     enviados = body.model_dump(exclude_unset=True)
+    vivas = [x for x in v.product.variants if x.deleted_at is None]
+    # Cambiar color/talla es cosa de tallas; mandar los mismos valores, no.
+    pone_atributos = any(
+        k in enviados and (enviados[k] or None) != (getattr(v, k) or None)
+        for k in ("color", "size")
+    )
+    if len(vivas) > 1 or pone_atributos:
+        exigir_modulo(db, org_id, "variants")
     color_in = body.color if "color" in enviados else v.color
     size_in = body.size if "size" in enviados else v.size
     color, size = _atributos(color_in, size_in, f"variante {v.id}")

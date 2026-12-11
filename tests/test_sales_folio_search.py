@@ -16,6 +16,9 @@ from app.models.modules import Module, OrganizationModule
 from app.models.organization import Branch, BranchType, Organization
 from app.models.users import PlatformRole, Role, User, UserOrganization
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _auth(user):
     return {"Authorization": f"Bearer {create_access_token({'sub': user.username})}"}
@@ -102,6 +105,8 @@ class TestFolioSearch:
         db.add(otro_admin); db.flush()
         db.add(UserOrganization(user_id=otro_admin.id, organization_id=otra_org.id,
                                  org_role="MEMBER", is_active=True))
+        from tests.conftest import encender_modulos
+        encender_modulos(db, otra_org, "pos")   # el aislamiento, no el candado del módulo
         db.commit()
 
         h = _with_org(_auth(otro_admin), otra_org)

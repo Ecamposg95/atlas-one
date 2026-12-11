@@ -12,15 +12,55 @@ from app.core.database import get_db
 from app.core.security.auth import get_current_user
 from app.core.tenant_context import get_current_active_organization
 from app.models.modules import OrganizationModule
-from app.models.users import Role, User, UserOrganization
+from app.models.users import PlatformRole, User, UserOrganization
 from app.core import role_permissions  # noqa: F401  (legacy DAXPOS_ROLE_VIEWS lives here)
+
+
+# Módulo que toda organización tiene encendido aunque no haya fila: la misma
+# regla que `/api/users/me/context` (`enabled_modules = {"core", …encendidos}`).
+MODULOS_SIEMPRE_ENCENDIDOS = frozenset({"core"})
+
+
+def modulo_encendido(db: Session, org_id: int, *claves: str) -> bool:
+    """¿Alguna de `claves` está encendida para la organización?
+
+    Misma regla que ve la interfaz (`/me/context.enabled_modules`): `core`
+    siempre, el resto según `organization_modules.is_enabled`. No consulta el
+    plan ni el preset: eso dice qué *se puede* encender, no qué está encendido.
+    """
+    if any(c in MODULOS_SIEMPRE_ENCENDIDOS for c in claves):
+        return True
+    return db.query(
+        db.query(OrganizationModule).filter(
+            OrganizationModule.organization_id == org_id,
+            OrganizationModule.module_key.in_(claves),
+            OrganizationModule.is_enabled == True,  # noqa: E712
+        ).exists()
+    ).scalar()
+
+
+def _mensaje_modulo_apagado(module_key: str) -> str:
+    return f"El módulo '{module_key}' no está habilitado para esta organización."
+
+
+def exigir_modulo(db: Session, org_id: int, module_key: str, *alternativas: str) -> None:
+    """Versión imperativa de `require_module`, para cuando el candado depende
+    de lo que trae la petición (p. ej. editar la variante única vs. una talla)."""
+    if not modulo_encendido(db, org_id, module_key, *alternativas):
+        raise HTTPException(status_code=403, detail=_mensaje_modulo_apagado(module_key))
 
 
 def require_module(module_key: str, *alternativas: str):
     """FastAPI dependency factory: ensure `module_key` is enabled for the active org.
 
     `alternativas`: otras claves que también abren la puerta (una clave vieja que
-    se está retirando, p.ej. `warehouse` → `logistics`). Basta una encendida."""
+    se está retirando, p.ej. `warehouse` → `logistics`). Basta una encendida.
+
+    Candado para todos los roles de la organización, ADMINISTRADOR y DUEÑO
+    incluidos (hueco 7 de docs/RBAC.md, cerrado 2026-12-11: antes ellos pasaban
+    con el módulo apagado). Solo el SUPERADMIN de plataforma conserva el paso:
+    soporte necesita ver la pantalla de una tienda aunque el módulo esté apagado.
+    """
     claves = (module_key, *alternativas)
 
     async def _enforce(
@@ -28,8 +68,7 @@ def require_module(module_key: str, *alternativas: str):
         current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db),
     ):
-        # Tenant owners/admins bypass module gating for their own org.
-        if current_user.role in (Role.ADMINISTRADOR, Role.DUEÑO):
+        if getattr(current_user, "platform_role", None) == PlatformRole.SUPERADMIN:
             return True
 
         try:
@@ -43,16 +82,8 @@ def require_module(module_key: str, *alternativas: str):
         if not org_id:
             raise HTTPException(status_code=403, detail="No organization context found")
 
-        enabled = db.query(OrganizationModule).filter(
-            OrganizationModule.organization_id == org_id,
-            OrganizationModule.module_key.in_(claves),
-            OrganizationModule.is_enabled == True,  # noqa: E712
-        ).first()
-        if not enabled:
-            raise HTTPException(
-                status_code=403,
-                detail=f"El módulo '{module_key}' no está habilitado para esta organización.",
-            )
+        if not modulo_encendido(db, org_id, *claves):
+            raise HTTPException(status_code=403, detail=_mensaje_modulo_apagado(module_key))
         return True
 
     return _enforce

@@ -53,6 +53,10 @@ class IndustryPresetUpdate(BaseModel):
     modules: Optional[List[str]] = None
     is_system: Optional[bool] = None
     is_deprecated: Optional[bool] = None
+    # Por omisión toda edición marca el preset como de la plataforma (el seed ya
+    # no lo pisa). Mandar `false` explícito lo devuelve al control del código:
+    # el siguiente deploy lo reescribe con la lista de init_presets_v2.py.
+    editado_en_plataforma: Optional[bool] = None
 
 
 def _existing_tables(db: Session) -> set:

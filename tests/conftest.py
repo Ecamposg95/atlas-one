@@ -142,13 +142,59 @@ def client(app, db):
 
 
 # ── Seed Data ─────────────────────────────────────────────────────────────────
+# Lo que una tienda de mostrador trae encendido (preset ATLAS_POS_BOUTIQUE).
+# Desde 2026-12-11 `require_module` es candado también para ADMINISTRADOR y
+# DUEÑO (hueco 7 de docs/RBAC.md): una prueba cuyo admin toca un router con
+# candado necesita el módulo encendido, igual que la cajera. Lo opcional
+# (quotes, logistics, purchasing, finance, hr, appointments) lo enciende cada
+# prueba con `encender_modulos`.
+MODULOS_DE_TIENDA = (
+    "core", "pos", "cash_management", "catalog", "inventory", "returns",
+    "pricing", "payments", "reports", "labels", "crm", "variants",
+)
+
+
+def encender_modulos(db, org, *claves, encendido=True):
+    """Enciende (o apaga) módulos para `org`, creando la fila del catálogo si falta."""
+    from app.models.modules import Module, OrganizationModule
+    for clave in claves:
+        if db.query(Module).filter(Module.key == clave).first() is None:
+            db.add(Module(key=clave, name=clave))
+            db.flush()
+        fila = db.query(OrganizationModule).filter(
+            OrganizationModule.organization_id == org.id,
+            OrganizationModule.module_key == clave,
+        ).first()
+        if fila is None:
+            db.add(OrganizationModule(organization_id=org.id, module_key=clave, is_enabled=encendido))
+        else:
+            fila.is_enabled = encendido
+    db.flush()
+
+
+def apagar_modulos(db, org, *claves):
+    encender_modulos(db, org, *claves, encendido=False)
+
+
 @pytest.fixture()
 def org(db):
-    """Test organization."""
+    """Test organization (sin módulos: cada escenario enciende los que usa)."""
     o = Organization(name="Test Org", status="ACTIVE")
     db.add(o)
     db.flush()
     return o
+
+
+@pytest.fixture()
+def modulos_de_tienda(client, db, org):
+    """Enciende en `org` los módulos de una tienda de mostrador.
+
+    Para archivos cuyo admin usa POS, clientes, catálogo, etiquetas o tallas:
+    `pytestmark = pytest.mark.usefixtures("modulos_de_tienda")`. Pide `client`
+    para que el arranque de la app (que escribe con su propia sesión) corra
+    antes de esta escritura; al revés SQLite responde "database is locked".
+    """
+    encender_modulos(db, org, *MODULOS_DE_TIENDA)
 
 
 @pytest.fixture()
@@ -308,7 +354,7 @@ def auth_admin_sin_sucursal(admin_sin_sucursal):
 def catalog_module_enabled(db, org):
     """Enciende el módulo `catalog` para la org de prueba.
 
-    `require_module("catalog")` exime a ADMINISTRADOR/DUEÑO; CAJERO/GERENTE
+    Desde 2026-12-11 todos los roles de la org (no solo CAJERO/GERENTE)
     lo necesitan para crear, editar, duplicar e importar productos.
     """
     from app.models.modules import Module, OrganizationModule

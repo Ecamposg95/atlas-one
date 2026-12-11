@@ -13,6 +13,9 @@ import pytest
 from app.models.products import ProductBranchStatus, ProductVariant
 from conftest import _make_product
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _h(auth, org):
     return {**auth, "X-Organization-ID": str(org.id)}

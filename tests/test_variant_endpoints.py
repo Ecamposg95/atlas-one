@@ -8,6 +8,9 @@ from app.models.modules import Module, OrganizationModule
 from app.models.products import ProductBranchStatus, ProductVariant
 from conftest import _make_product
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _habilitar(db, org, key):
     if db.query(Module).filter(Module.key == key).first() is None:
@@ -80,6 +83,8 @@ class TestCrearVariantes:
         assert r.status_code == 404
 
     def test_cajero_sin_modulo_es_403(self, client, db, org, branch_a, auth_cajero_a):
+        from tests.conftest import apagar_modulos
+        apagar_modulos(db, org, "variants")
         p, v = _make_product(db, org, "Gorra", "GOR", 50, [(branch_a.id, True)]); db.commit()
         r = client.post(f"/api/products/{p.id}/variants", json={"variants": [{"color": "Rojo", "size": "U"}]},
                         headers=_h(auth_cajero_a, org))

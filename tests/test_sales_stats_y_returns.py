@@ -4,10 +4,13 @@ from decimal import Decimal
 from itertools import count
 from zoneinfo import ZoneInfo
 
-from app.models.modules import OrganizationModule
 from app.models.returns import SaleReturn
 from app.models.sales import DocumentStatus, Payment, PaymentMethod, SalesDocument, SalesLineItem
 from app.services import metricas_ventas as mv
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 _MX = ZoneInfo("America/Mexico_City")
 _folios = count(1)
@@ -68,8 +71,7 @@ def test_sales_stats_neto_sin_pendientes_y_con_hora_pico(client, db, org, branch
 
 
 def test_sales_stats_cajera_403(client, db, org, branch_a, branch_b, cajero_a, auth_cajero_a, products_setup):
-    db.add(OrganizationModule(organization_id=org.id, module_key="pos", is_enabled=True))  # la cajera pasa por el candado del módulo
-    db.commit()
+    db.commit()  # `pos` ya viene de modulos_de_tienda: la cajera pasa por el candado del módulo
     _venta(db, org, branch_a, cajero_a, _v(products_setup), "100")
     _venta(db, org, branch_b, cajero_a, _v(products_setup), "200")
     r = client.get("/api/sales/stats", headers=auth_cajero_a)
@@ -129,8 +131,7 @@ def test_sales_stats_sin_ventas_promedio_cero_y_sin_hora_pico(client, auth_admin
 
 
 def test_sales_stats_gerente_solo_su_sucursal_aunque_pida_otra(client, db, org, branch_a, branch_b, gerente_a, auth_gerente_a, products_setup):
-    db.add(OrganizationModule(organization_id=org.id, module_key="pos", is_enabled=True))  # el gerente pasa por el candado del módulo
-    db.commit()
+    db.commit()  # `pos` ya viene de modulos_de_tienda: el gerente pasa por el candado del módulo
     _venta(db, org, branch_a, gerente_a, _v(products_setup), "100")
     _venta(db, org, branch_b, gerente_a, _v(products_setup), "700")
     for q in ("", f"?branch_id={branch_b.id}", "?branch_id=0"):

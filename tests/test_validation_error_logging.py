@@ -12,6 +12,9 @@ import logging
 
 import pytest
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 class TestRegistroDeValidacion:
     def test_un_422_registra_los_campos_que_fallaron(self, client, db, org, auth_admin, caplog):

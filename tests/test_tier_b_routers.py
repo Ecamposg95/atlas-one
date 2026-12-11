@@ -18,6 +18,15 @@ from app.models.organization import Branch, BranchType, Organization
 from app.models.users import User, UserOrganization, Role, PlatformRole
 from app.core.security import create_access_token
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
+
+@pytest.fixture(autouse=True)
+def _gastos_y_compras(modulos_de_tienda, db, org):
+    from tests.conftest import encender_modulos
+    encender_modulos(db, org, "finance", "purchasing")
+
 
 def _auth(user):
     return {"Authorization": f"Bearer {create_access_token({'sub': user.username})}"}

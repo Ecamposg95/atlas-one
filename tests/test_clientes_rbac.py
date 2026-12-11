@@ -10,8 +10,8 @@ El reparto que se prueba aquí:
   * borrar y registrar abono         → administrador / dueño
   * todo el router                   → solo con el módulo `crm` encendido
 
-`require_module` exime a ADMINISTRADOR/DUEÑO (app/core/permissions.py), así
-que el gating por módulo solo se puede observar desde una cuenta de mostrador.
+Desde 2026-12-11 `require_module` es candado para todos los roles (solo el
+SUPERADMIN de plataforma pasa); estas pruebas lo observan desde el mostrador.
 """
 from decimal import Decimal
 
@@ -20,6 +20,9 @@ import pytest
 from app.models.modules import Module, OrganizationModule
 from app.models.organization import Organization
 from app.modules.customers.models import Customer
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 @pytest.fixture()
@@ -162,9 +165,11 @@ def test_el_administrador_borra_al_cliente_sin_deuda(client, db, org, auth_admin
 
 # ── Sin el módulo `crm` no hay pantalla de clientes ──────────────────────────
 
-def test_sin_el_modulo_crm_todo_el_router_responde_403(client, org, auth_cajero_a, cliente):
+def test_sin_el_modulo_crm_todo_el_router_responde_403(client, db, org, auth_cajero_a, cliente):
     """Sin la fila en `organization_modules` (la que siembra el preset y el
     backfill de scripts/init_presets_v2.py) la cajera no ve nada del CRM."""
+    from tests.conftest import apagar_modulos
+    apagar_modulos(db, org, "crm")
     h = _h(auth_cajero_a, org)
     assert client.get("/api/customers/", headers=h).status_code == 403
     assert client.get("/api/customers/stats", headers=h).status_code == 403

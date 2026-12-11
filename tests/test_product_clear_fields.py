@@ -14,6 +14,9 @@ import pytest
 
 from conftest import _make_product
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 @pytest.fixture()
 def producto_con_ficha(db, org, branch_a):

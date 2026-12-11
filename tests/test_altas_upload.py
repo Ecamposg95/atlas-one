@@ -13,6 +13,9 @@ from app.models.inventory import StockOnHand
 from app.models.products import ProductBranchStatus, ProductVariant
 from app.services.barcodes import es_codigo_interno
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 CABECERAS = ["SKU", "Nombre", "Departamento", "Precio Base", "Costo", "Stock"]
 
 
@@ -49,7 +52,9 @@ class TestGuardias:
         r = _subir(client, auth_vendedor_sin_sucursal, org, [_fila("V-1")])
         assert r.status_code == 403, r.text
 
-    def test_cajero_sin_modulo_catalog_es_403(self, client, org, cajero_a, auth_cajero_a):
+    def test_cajero_sin_modulo_catalog_es_403(self, client, db, org, cajero_a, auth_cajero_a):
+        from tests.conftest import apagar_modulos
+        apagar_modulos(db, org, "catalog")
         r = _subir(client, auth_cajero_a, org, [_fila("C-1")])
         assert r.status_code == 403, r.text
         assert "catalog" in r.json()["detail"]
