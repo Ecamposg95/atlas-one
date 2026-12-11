@@ -77,6 +77,7 @@ def exigir_usuario_de_la_org(
     ok = db.query(UserOrganization.user_id).filter(
         UserOrganization.user_id == user_id,
         UserOrganization.organization_id == org_id,
+        UserOrganization.is_active == True,  # noqa: E712 — un exmiembro no cuenta
     ).first()
     if ok is None:
         raise HTTPException(status_code=404, detail=detalle)
