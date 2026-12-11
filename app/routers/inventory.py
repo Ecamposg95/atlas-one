@@ -241,9 +241,10 @@ def get_kardex(
     from sqlalchemy.orm import joinedload
     
     target_branch_id = current_user.branch_id
-    # A2-12: `user.role` es Enum — comparar contra strings vía `_role_str`.
-    # Only Admin/Manager can view other branches.
-    if _role_str(current_user) in ("ADMINISTRADOR", "GERENTE", "DUEÑO") and branch_id:
+    # Solo administrador y dueño miran otra sucursal (la misma frontera que
+    # `/inventory/adjust`). El gerente, como la caja, ve el kardex de la suya:
+    # antes pasaba cualquier `branch_id` (docs/RBAC.md §5, hueco 2).
+    if _is_admin(current_user) and branch_id:
         target_branch_id = branch_id
 
     movements = db.query(InventoryMovement).options(joinedload(InventoryMovement.user)).filter(

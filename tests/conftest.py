@@ -63,7 +63,7 @@ def _set_sqlite_pragma(dbapi_connection, connection_record):
 def _pg_to_char(ts, fmt):
     """Shim de `to_char(ts, formato)` de Postgres para SQLite.
 
-    Solo cubre 'HH24' -- el unico formato que usan los reportes. Cualquier otro
+    Solo cubre 'HH24' y 'YYYY-MM' (tendencia mensual de `/reports/product/{id}`). Cualquier otro
     revienta a proposito: un shim que devuelve algo plausible para un formato
     que no implementa haria pasar pruebas contra un SQL que en produccion
     devuelve otra cosa.
@@ -73,6 +73,8 @@ def _pg_to_char(ts, fmt):
     dt = ts if isinstance(ts, datetime) else datetime.fromisoformat(str(ts))
     if fmt == "HH24":
         return f"{dt.hour:02d}"
+    if fmt == "YYYY-MM":
+        return f"{dt.year:04d}-{dt.month:02d}"
     raise NotImplementedError(f"to_char no implementa el formato {fmt!r} en pruebas")
 
 
