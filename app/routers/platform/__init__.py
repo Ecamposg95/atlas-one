@@ -11,7 +11,7 @@ sibling ``platform.py``, so the import path stays the same.
 
 from fastapi import APIRouter, Depends
 
-from app.modules.platform.dependencies import require_platform_admin
+from app.modules.platform.dependencies import require_platform_admin, support_solo_lectura
 
 from . import (
     stats,
@@ -38,7 +38,8 @@ from . import (
 
 router = APIRouter(
     tags=["Platform (SaaS)"],
-    dependencies=[Depends(require_platform_admin)],
+    # SUPERADMIN o SUPPORT; SUPPORT solo lee (hueco 10 de docs/RBAC.md §5).
+    dependencies=[Depends(require_platform_admin), Depends(support_solo_lectura)],
 )
 router.include_router(stats.router)
 router.include_router(organizations.router)

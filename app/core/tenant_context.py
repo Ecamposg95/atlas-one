@@ -27,6 +27,34 @@ def membresia_principal(db: Session, user_id: int) -> Optional[UserOrganization]
     ).order_by(UserOrganization.organization_id.asc()).first()
 
 
+_METODOS_DE_ESCRITURA = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _marcar_escritura_en_org_ajena(
+    request: Request, db: Session, user: User, org_id: int, via: str,
+) -> None:
+    """Huecos 5 y 9 de docs/RBAC.md §5: el SUPERADMIN entra a cualquier
+    organización con `X-Organization-ID` (o la cookie de soporte) sin
+    membresía. Si escribe en una donde no es miembro activo, se deja la marca
+    en el estado de la petición; `app/core/auditoria_plataforma.py` la
+    convierte en un renglón de `PlatformAuditLog` con el status de la
+    respuesta. Aquí no se escribe nada: el handler aún no termina."""
+    if request.method.upper() not in _METODOS_DE_ESCRITURA:
+        return
+    es_miembro = db.query(UserOrganization.user_id).filter(
+        UserOrganization.user_id == user.id,
+        UserOrganization.organization_id == org_id,
+        UserOrganization.is_active == True,  # noqa: E712
+    ).first()
+    if es_miembro:
+        return
+    request.state.escritura_plataforma = {
+        "actor_user_id": user.id,
+        "organization_id": org_id,
+        "via": via,
+    }
+
+
 def get_current_active_organization(
     request: Request,
     x_organization_id: Optional[int] = Header(None, alias="X-Organization-ID"),
@@ -58,6 +86,10 @@ def get_current_active_organization(
 
     if resolved_org_id:
         if current_user.platform_role == PlatformRole.SUPERADMIN:
+            _marcar_escritura_en_org_ajena(
+                request, db, current_user, resolved_org_id,
+                via="header" if x_organization_id else "cookie",
+            )
             return resolved_org_id
 
         assoc = db.query(UserOrganization).filter(

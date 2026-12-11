@@ -146,6 +146,11 @@ app.add_middleware(
 from app.observability.timing import TimingMiddleware
 app.add_middleware(TimingMiddleware)
 
+# Huella de las escrituras de un SUPERADMIN en organizaciones donde no es
+# miembro (huecos 5 y 9 de docs/RBAC.md §5). ASGI puro por la misma razón.
+from app.core.auditoria_plataforma import AuditoriaPlataformaMiddleware
+app.add_middleware(AuditoriaPlataformaMiddleware)
+
 # allow_credentials=False: la sesión viaja en el header Authorization (token en
 # localStorage), no en cookies. Con credentials=True + allow_origins=["*"],
 # Starlette reflejaba cualquier Origin — superficie innecesaria para una API de

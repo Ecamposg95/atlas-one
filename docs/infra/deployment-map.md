@@ -79,7 +79,8 @@ En el VPS se capturan en el `env_file:` del `docker-compose.yml` de
 `app/core/security/config.py` usa `_DEFAULT_SECRET =
 "atlas_erp_secret_key_change_me_in_prod"` como respaldo de `SECRET_KEY`. El VPS ya
 define un `SECRET_KEY` real (ver arriba), así que producción hoy **no** firma JWT con
-el default público del repositorio. El proyecto de Railway (si sigue sirviendo algo,
+el default público del repositorio. Desde 2026-12-11, además, con Postgres y sin
+`SECRET_KEY` propia la app no arranca (hueco 1 de `docs/RBAC.md` §5). El proyecto de Railway (si sigue sirviendo algo,
 p. ej. `rmazh`) puede seguir sin definirla — verificar ahí por separado si aplica.
 
 ## Corte de producción al VPS — hecho (2026-09-22)
