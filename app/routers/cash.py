@@ -22,6 +22,7 @@ from app.models import User
 from app.models.users import Role
 from app.core.tenant_context import get_current_active_organization
 from app.services.ventas_cajero import cajera_a_ciegas, rango_hoy_mx
+from app.services.metricas_ventas import ve_costos
 
 router = APIRouter()
 
@@ -1202,6 +1203,11 @@ def _verify_session_access(db: Session, session_id: int, current_user: User) -> 
     if not user_org:
         raise HTTPException(403, "No tienes acceso a esta sesión")
     if current_user.branch_id and session.branch_id != current_user.branch_id:
+        raise HTTPException(403, "No tienes acceso a esta sesión")
+    # Sin sucursal asignada solo la oficina (administrador/dueño/superadmin)
+    # abre cortes de la organización; un gerente o cajera sin sucursal pasaba
+    # a cualquier corte de cualquier sucursal (docs/RBAC.md §5, hueco 2).
+    if not current_user.branch_id and not ve_costos(current_user):
         raise HTTPException(403, "No tienes acceso a esta sesión")
     return session
 

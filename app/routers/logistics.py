@@ -336,6 +336,17 @@ def receive_shipment(
         raise HTTPException(400, "Esta entrada ya fue procesada")
 
     target_branch_id = branch_id if branch_id else current_user.branch_id
+    # La sucursal que recibe debe ser de la organización (antes se aceptaba
+    # cualquier id y se creaban existencias ahí) y, para quien no es de
+    # oficina, la suya (docs/RBAC.md §5, hueco 2).
+    from app.models.organization import Branch
+    from app.services.metricas_ventas import ve_costos
+    if not target_branch_id:
+        raise HTTPException(422, "Elige la sucursal que recibe.")
+    if not db.query(Branch.id).filter(Branch.id == target_branch_id, Branch.organization_id == org_id).first():
+        raise HTTPException(404, "Sucursal no encontrada")
+    if not ve_costos(current_user) and target_branch_id != current_user.branch_id:
+        raise HTTPException(403, "Solo puedes recibir en tu sucursal.")
 
     # Update Inventory
     for item in s.items:

@@ -135,6 +135,26 @@ def ambito_sin_eleccion(current_user: User, org_id: int) -> Ambito:
     return Ambito(org_id, current_user.branch_id, False)
 
 
+def ambito_con_eleccion(db: Session, current_user: User, org_id: int, branch_id: Optional[int]) -> Ambito:
+    """Ámbito de los reportes que SÍ dejan elegir sucursal (`?branch_id=`).
+
+    Dueño, administrador y superadmin: sin `branch_id` (o 0) la organización;
+    con número, esa sucursal si es de la organización (404 si no). Gerente,
+    caja y los demás: lo mismo que `ambito_sin_eleccion` (su sucursal; el
+    parámetro se ignora, como en `/sales/stats`). Antes estos reportes usaban
+    `resolver_ambito`, que deja al gerente mirar cualquier sucursal o la
+    organización entera (huecos 2 y 20 de docs/RBAC.md §5)."""
+    if not ve_costos(current_user):
+        return ambito_sin_eleccion(current_user, org_id)
+    if not branch_id:
+        return Ambito(org_id, None, True)
+    from app.models import Branch
+    existe = db.query(Branch.id).filter(Branch.id == int(branch_id), Branch.organization_id == org_id).first()
+    if existe is None:
+        raise HTTPException(status_code=404, detail="Sucursal no encontrada")
+    return Ambito(org_id, int(branch_id), False)
+
+
 def ve_costos(user: User) -> bool:
     """Quién ve costos y utilidad: dueño, administrador y superadmin. El gerente no
     (misma regla que la valuación y el Inicio)."""

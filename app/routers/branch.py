@@ -9,6 +9,7 @@ from app.models.users import User
 from app.models.organization import Branch
 from app.schemas.branch_dashboard import BranchDashboardRead
 from app.services.branch_dashboard import BranchDashboardService
+from app.services.metricas_ventas import ve_costos
 
 router = APIRouter()
 
@@ -23,6 +24,10 @@ def get_dashboard(
     if current_user.branch_id is not None:
         branch_id = current_user.branch_id
     elif x_branch_id is not None:
+        # Solo la oficina (administrador/dueño/superadmin) elige sucursal; un
+        # gerente o cajera sin sucursal asignada no mira otra por el header.
+        if not ve_costos(current_user):
+            raise HTTPException(status_code=403, detail="Tu usuario no tiene una sucursal asignada")
         # HQ user must explicitly pick a branch — validate it belongs to the active org
         valid = (
             db.query(Branch.id)
