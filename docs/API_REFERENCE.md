@@ -7,7 +7,7 @@ Catálogo de endpoints por dominio. Todos bajo `/api`. Swagger vivo en `/docs`. 
 - Rol entre corchetes = restricción de rol en el endpoint. `[module:x]` = requiere módulo habilitado (`require_module`).
 - HQ = ADMINISTRADOR/DUEÑO (org-wide); branch = GERENTE/CAJERO (limitado a su sucursal).
 
-> ⚠️ Solo 3 routers exigen módulo (`sales`→pos, `logistics`→warehouse, `quotes`→quotes). El resto (incluidos los gastro) solo pide auth + tenant scope. ADMIN/DUEÑO hacen bypass del gating por módulo.
+> ⚠️ Qué routers exigen módulo: tabla de [`RBAC.md` §3.B](RBAC.md) (al 2026-12-09: pos, quotes, logistics/warehouse, crm, catalog, variants, inventory en conteos, labels, purchasing, finance, appointments y la gestión de hr). Caja, devoluciones, traspasos, inventario, reportes y todos los gastro solo piden auth + tenant scope. ADMIN/DUEÑO hacen bypass del gating por módulo.
 
 ---
 
@@ -37,7 +37,7 @@ Catálogo de endpoints por dominio. Todos bajo `/api`. Swagger vivo en `/docs`. 
 | — | /departments, /brands | CRUD de departamentos y marcas | auth+org |
 
 ## Setup · `/api/setup`
-`POST /initialize` — aplica preset de industria a la org `[ADMINISTRADOR/DUEÑO]`.
+`POST /initialize` — aplica preset de industria a la org `[ADMINISTRADOR/DUEÑO]`. El giro se elige una vez: el mismo es idempotente, otro responde 409 (lo cambia la plataforma). `ATLAS_ONE_ENTERPRISE` → 403 salvo SUPERADMIN (2026-12-09).
 
 ---
 
@@ -158,14 +158,14 @@ Auditoría del crédito (2026-10-28, `docs/AUDITORIA-CRM-CREDITO-2026-10-28.md`)
 ### CRM de clientes — `/api/customers` (`app/modules/customers/router_crm.py`, 2026-11-24; se monta antes del router de clientes)
 `GET /campos` campos propios activos · `POST /campos`, `PUT /campos/{id}`, `DELETE /campos/{id}` `[ADMIN/DUEÑO]` (tope 10 activos; tipos TEXTO, NUMERO, FECHA, LISTA, SI_NO) · `GET /seguimiento` (`estado` PENDIENTE\|HECHO\|TODOS, `customer_id`, `hasta`; la caja ve los de su sucursal y los suyos) · `POST /seguimiento` · `POST /seguimiento/{id}/hecho` `{resultado}` · `DELETE /seguimiento/{id}` · `GET /{id}/ficha` ficha 360 (datos, saldo, crédito disponible, compras, lo que más compra, vales, seguimiento; a CAJERO/VENDEDOR sin acumulados y solo compras de su sucursal en el plazo de la tienda). `POST /` y `PUT /{id}` aceptan `tipo` (MENUDEO\|MAYOREO), `birthday`, `company` y `campos`; desde la caja el alta solo toma nombre, teléfono, correo y nota (lo demás se ignora) y editar otra cosa da 403.
 
-## Compras · `/api/purchases`
-`GET /stats · / · /{id}` (⚠️ sin user) · `POST /` crear PO · `PATCH /{id}/status` · `POST /{id}/receive` (stock + costo promedio + Movement) · `DELETE /{id}`.
+## Compras · `/api/purchases` `[module:purchasing]`
+`GET /stats · / · /{id}` · `POST /` crear PO · `PATCH /{id}/status` · `POST /{id}/receive` (stock + costo promedio + Movement) · `DELETE /{id}`.
 
-## Gastos · `/api/expenses`
-`GET /stats · /categories · /` (⚠️ sin user) · `POST /` · `DELETE /{id}`.
+## Gastos · `/api/expenses` `[module:finance]`
+`GET /stats · /categories · /` · `POST /` · `DELETE /{id}`.
 
 ## RRHH · `/api/hr`
-`GET/PUT /employees/me` (self-service) · CRUD `/employees[/{id}]` · `POST /employees/{id}/assign` · `POST /attendance/check-in|check-out` · `GET /attendance/report`. (⚠️ sin gate de rol admin.)
+`GET/PUT /employees/me` (self-service) · CRUD `/employees[/{id}]` `[module:hr]` · `POST /employees/{id}/assign` `[module:hr]` · `POST /attendance/check-in|check-out` · `GET /attendance/report` `[module:hr]`. `/employees/me` y la asistencia propia no piden módulo. (⚠️ sin gate de rol admin.)
 
 ## Reportes · `/api/reports`
 | Ruta | Qué hace |
@@ -374,7 +374,7 @@ Conteo físico de una sucursal (y opcionalmente un departamento) con escáner. S
 Reporte: `faltantes` (sistema > contado), `sobrantes` (contado > sistema), `fuera_de_alcance` (variantes contadas fuera del departamento) y `desconocidos` (códigos sin variante). `totales` trae `esperadas_/contadas_variantes|piezas`, `cuadradas_variantes`, `faltantes_piezas`, `sobrantes_piezas`, `fuera_de_alcance_piezas` y `desconocidos`.
 
 ## Portal cliente · `/api/portal`
-`GET /accounts · /my-account/balance · /quotes · /my-account/transactions`. **Sin tenant scope** (cross-org por email del usuario). ⚠️ Contiene fallbacks demo y accesos a atributos posiblemente inexistentes.
+`GET /accounts · /my-account/balance · /quotes · /my-account/transactions`. Busca los perfiles de cliente por el correo del usuario, solo en las organizaciones donde tiene membresía activa (2026-12-09; antes era entre organizaciones). Rol `CLIENTE` confinado a este prefijo. ⚠️ Conserva una cuenta de muestra para ADMIN/DUEÑO sin perfil de cliente.
 
 ## Branch dashboard · `/api/branch`
 `GET /dashboard` — dashboard de una sucursal (branch de `current_user.branch_id` o header `X-Branch-ID`).
@@ -396,7 +396,7 @@ CRUD `/stations`, `/routes` (dept→estación) · `POST /tickets` (fire) · `GET
 `GET/POST /bottles` · `GET /report` (**corte de turno**: servido/merma/varianza) · `POST /bottles/{id}/pour|waste|refill` · `DELETE /bottles/{id}` (archiva). Ledger inmutable `bar_bottle_events`.
 
 ### Appointments · `/api/appointments` (staff) + `/api/portal/booking` (cliente)
-**Staff** (27): CRUD `/resources`, `/professionals` (+ `/schedule`, `/blocks`), `/services` (`/from-variant`); `GET /availability` (slots); `GET/POST/PUT /appointments`; transiciones `/confirm · /start · /complete · /cancel · /no-show`. **Portal público** (9): `/register` (crea CLIENTE+JWT), `/me`, `/branches`, `/services`, `/professionals`, `/availability`, `POST/GET /appointments`, `/appointments/{id}/cancel` (política 24h). Anti double-booking con `pg_advisory_xact_lock`.
+**Staff** (27, `[module:appointments]`): CRUD `/resources`, `/professionals` (+ `/schedule`, `/blocks`), `/services` (`/from-variant`); `GET /availability` (slots); `GET/POST/PUT /appointments`; transiciones `/confirm · /start · /complete · /cancel · /no-show`. **Portal público** (9): `/register` (crea CLIENTE+JWT; 409 si la tienda ya tiene un cliente con ese correo), `/me`, `/branches`, `/services`, `/professionals`, `/availability`, `POST/GET /appointments`, `/appointments/{id}/cancel` (política 24h). Anti double-booking con `pg_advisory_xact_lock`.
 
 ---
 

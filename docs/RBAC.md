@@ -1,6 +1,6 @@
 # RBAC, Autenticación y Multi-tenancy · Atlas BOS
 
-Quién puede hacer qué, y cómo se aísla cada tenant. Fuente: auditoría profunda (julio 2026).
+Quién puede hacer qué, y cómo se aísla cada tenant. Fuente: auditoría profunda (julio 2026), puesta al día con la auditoría de roles del 2026-12-09.
 
 Archivos load-bearing:
 - Roles/modelo: `app/modules/users/models.py`
@@ -83,10 +83,30 @@ Dos mecanismos paralelos (el código los reconoce como "dual RBAC" pendiente de 
 4. **Costos (2026-11-28):** solo dueño, administrador y superadmin ven el costo del producto (`ve_costos` de `app/services/metricas_ventas.py`, la misma regla de reportes y valuación). Las lecturas de producto (`_compute_product_read`, `/products/search`, `/products/pos/search`) pasan por `ocultar_costo` y a los demás les llega `cost = null`; el export a Excel de esos roles no lleva la columna «Costo». Cajera y gerente lo capturan al dar de alta, pero al editar (`PUT /products/{id}`, `PUT /products/variants/{id}`, importación de un producto existente) su costo se ignora.
 
 ### B) Gating por módulo — `require_module(key)` (`app/core/permissions.py`)
-Dependencia que exige que `key` esté habilitado (`OrganizationModule.is_enabled`) para la org activa. **ADMINISTRADOR y DUEÑO hacen bypass total.** Solo **3 routers** lo aplican a nivel router: `sales`→`pos`, `logistics`→`warehouse`, `quotes`→`quotes`. El resto (`cash`, `returns`, `purchases`, `expenses`, `transfers`, `inventory`, `reports`, `hr`, y **todos los módulos gastro**) **no** exige módulo — accesible con solo auth + tenant scope.
+Dependencia que exige que `key` esté habilitado (`OrganizationModule.is_enabled`) para la org activa; con varias claves basta una (`require_module("logistics", "warehouse")`). **ADMINISTRADOR y DUEÑO hacen bypass total.** Al 2026-12-09 lo aplican:
+
+| Clave | Dónde |
+|---|---|
+| `pos` | `app/routers/sales.py` |
+| `quotes` | `app/routers/quotes.py` |
+| `logistics` o `warehouse` | `app/routers/logistics.py`, `app/modules/bodegas/router.py` |
+| `crm` | `app/modules/customers/router.py`, `router_crm.py` |
+| `catalog` | `app/modules/products/router/core.py`, `import_export.py` |
+| `variants` | `app/modules/products/router/variants.py` |
+| `inventory` | `app/modules/conteos/router.py` |
+| `labels` | `app/modules/labels/router.py` |
+| `purchasing` | `app/routers/purchases.py` (2026-12-09) |
+| `finance` | `app/routers/expenses.py` (2026-12-09) |
+| `appointments` | `app/modules/appointments/router.py`, solo el de personal; la reserva pública (`portal_router.py`) no (2026-12-09) |
+| `hr` | `app/routers/hr.py`, solo la gestión: alta/lista/edición de empleados, asignaciones y `/attendance/report`. «Mi expediente» (`/employees/me`) y la asistencia propia quedan abiertos (2026-12-09) |
+
+**No** exigen módulo: `cash`, `returns`, `transfers`, `inventory` (`app/routers/inventory.py`), `reports` y **todos los módulos gastro**: basta auth + tenant scope.
 
 ### C) Roles confinados — `app/core/security/rol_confinado.py`
-El gating por rol de A) es de lista negra: cada endpoint decide a quién rechaza, y un rol nuevo hereda lo que nadie pensó en negarle. Para un rol que no debe ver dinero la regla se invierte: `RUTAS_PERMITIDAS[rol]` enumera los prefijos de `/api/` que puede tocar (con método opcional) y `get_current_user` responde **403** en cualquier otro, tenga o no candado propio el endpoint. Hoy solo `BODEGUERO` está confinado: `/api/bodegas`, `/api/auth`, `/api/users/me*`, y en solo lectura `/api/branches`, `/api/announcements/active`, `/api/org/capabilities`, `/api/organization/exchange-rate` y `/api/organization/card-surcharge`. `tests/test_rol_bodeguero.py` recorre todas las rutas GET de la app para que un endpoint nuevo no quede abierto. Los demás roles no pasan por esta lista.
+El gating por rol de A) es de lista negra: cada endpoint decide a quién rechaza, y un rol nuevo hereda lo que nadie pensó en negarle. Para un rol que no debe ver dinero la regla se invierte: `RUTAS_PERMITIDAS[rol]` enumera los prefijos de `/api/` que puede tocar (con método opcional) y `get_current_user` responde **403** en cualquier otro, tenga o no candado propio el endpoint. Hoy están confinados `BODEGUERO` y `CLIENTE`. `BODEGUERO`: `/api/bodegas`, `/api/auth`, `/api/users/me*`, y en solo lectura `/api/branches`, `/api/announcements/active`, `/api/org/capabilities`, `/api/organization/exchange-rate` y `/api/organization/card-surcharge`. `tests/test_rol_bodeguero.py` recorre todas las rutas GET de la app para que un endpoint nuevo no quede abierto. `CLIENTE` (2026-12-09, `tests/test_seguridad_roles.py`): `/api/portal`, `/api/auth`, `/api/users/me`, y en solo lectura `/api/announcements/active` y `/api/org/capabilities`. El 403 dice a qué tiene acceso cada rol (`_MENSAJE`). Los demás roles no pasan por esta lista.
+
+### D) Portal de clientes (`/api/portal`)
+La cuenta de portal (`CLIENTE`) ve sus perfiles de cliente por correo **solo** en las organizaciones donde tiene una `UserOrganization` activa (`_mis_clientes` de `app/routers/portal.py`). El registro público (`POST /api/portal/booking/register`) no verifica el correo, así que **no** se liga a un cliente que la tienda ya tiene con ese correo: responde 409 y ese acceso lo da la tienda.
 
 ### Resolución de módulos habilitados de una org
 - Habilitación viva: tabla `organization_modules`. La lee `/api/users/me/context` → `enabled_modules = {"core", …módulos activos}` (`core` siempre habilitado). Es lo que consume el Sidebar del frontend.
@@ -106,17 +126,28 @@ El gating por rol de A) es de lista negra: cada endpoint decide a quién rechaza
 
 ## 5. ⚠️ Huecos de seguridad conocidos
 
-Priorizados; la numeración es la de la auditoría original y no se recicla. Cada hueco dice su estado: **ABIERTO**, **PARCIAL** o **RESUELTO** (con fecha). Resumen al 2026-11-24: resueltos 3, 4, 8 y 12; parcial 10; abiertos 1, 2, 5, 6, 7, 9 y 11.
+Priorizados; la numeración es la de la auditoría original y no se recicla. Cada hueco dice su estado: **ABIERTO**, **PARCIAL** o **RESUELTO** (con fecha). Resumen al 2026-12-09: resueltos 3, 4, 8, 11, 12 y 13 a 19; parciales 1, 7 y 10; abiertos 2, 5, 6, 9 y 20 a 23.
 
-1. **ABIERTO — SECRET_KEY con fallback hardcodeado** (`security/config.py`) — si no se setea la env var, los JWT son firmables por cualquiera que lea el repo. Solo emite warning. **Setear SECRET_KEY en todos los entornos.**
+1. **PARCIAL — SECRET_KEY con fallback hardcodeado** (`security/config.py`) — si no se setea la env var, los JWT son firmables por cualquiera que lea el repo. Solo emite warning. Producción (IONOS) la tiene definida y distinta del valor por defecto (verificado 2026-12-10); el fallback sigue en el código. **Setear SECRET_KEY en todos los entornos.**
 2. **ABIERTO — Branch scoping no enforced** — `ctx_id`/`ctx_type` del token no se aplican a queries; `tenant_query` solo filtra por org. Fuga cross-sucursal posible en endpoints que confían en un `branch_id` de query param. Se cierra endpoint por endpoint, no a nivel framework: el 2026-11-24 `/reports/audit/discrepancies` y `/reports/command-center/stats` pasaron a respetar el ámbito por rol (`metricas_ventas.ambito_sin_eleccion`: dueño/administrador/superadmin ven la organización; el gerente, solo su sucursal; detalle por rol en `docs/API_REFERENCE.md`).
 3. **RESUELTO 2026-11-24 — `set-support-context` sin guard de auth.** `POST /api/platform/set-support-context` y `clear-support-context` (`app/main.py`) exigen `require_platform_admin` (SUPERADMIN o SUPPORT), y el lector de la cookie (`app/core/tenant_context.py`) la ignora si quien la trae no es personal de plataforma. Sigue abierto lo que describe el hueco 9: fijar el tenant por esta cookie no pasa por el flujo `/impersonate` auditado.
 4. **RESUELTO 2026-11-24 — `context/switch` no validaba la sucursal.** Ahora la sucursal debe ser de una organización donde el usuario tiene membresía activa (el SUPERADMIN entra a cualquiera); si no, 404.
 5. **ABIERTO — SUPERADMIN + `X-Organization-ID` sin verificación de membresía** (por diseño) — amplifica el impacto de un token superadmin comprometido; sin marca de impersonación en las acciones de datos.
 6. **ABIERTO — Cobertura baja de helpers de tenancy** — el resto filtra a mano; `TenantMixin.organization_id` es nullable → filas sin org pueden filtrarse mal.
-7. **ABIERTO — Bypass de gating por módulo para ADMIN/DUEÑO** + solo 3 routers con `require_module` → el gating por módulo es casi inefectivo como control de seguridad (sirve como feature-flag, no como candado).
+7. **PARCIAL — Bypass de gating por módulo para ADMIN/DUEÑO.** La cobertura subió (tabla de §3.B; compras, gastos, citas y gestión de RR.HH. desde 2026-12-09), pero ADMIN/DUEÑO siguen pasando con el módulo apagado, así que para ellos sigue siendo feature-flag y no candado. Quitar el bypass exige revisar antes qué pantallas usa cada tienda con módulos apagados.
 8. **RESUELTO 2026-11-24 — Login resolvía la org con el PRIMER `UserOrganization` sin filtrar `is_active`.** El login (y el acceso a cortes) solo considera membresías activas, en orden fijo. Un usuario multi-org sigue entrando a la primera de ese orden y cambia con `X-Organization-ID`.
 9. **ABIERTO — Impersonación real es un stub** — sin claim `impersonator_id`; acciones durante impersonación se atribuyen al SUPERADMIN sin marca de "actuando como".
 10. **PARCIAL — Platform: gating inconsistente.** Resuelto el 2026-11-24: `bootstrap_organization`, `assign_org_admin` y `export_organization_data` exigen `require_superadmin`, y `PUT /organizations/{id}` responde 403 a SUPPORT si el cuerpo trae `plan` (el plan mueve la suscripción; lista en `_SOLO_SUPERADMIN` de `app/routers/platform/organizations.py`). **Sigue abierto:** SUPPORT (read-only por convención) conserva escrituras con solo el guard `require_platform_admin` — crear organización (`POST /organizations`), editar el resto de la ficha (incluye `status`, `is_active`, `industry_type`, `perfil_ui`), archivar/desarchivar, suspender/activar, cambiar giro (`PATCH …/industry`), aplicar/restablecer preset y encender/apagar módulos (`PATCH …/modules/{key}`) — y lee `audit/logs`.
-11. **ABIERTO — `users` core sin control de rol** — crear/editar/borrar usuarios solo exige auth + pertenencia a la org, no rol admin.
+11. **RESUELTO 2026-09-19 — `users` core sin control de rol.** Listar, ver, crear, editar y borrar usuarios exige `require_admin_or_owner` (`app/modules/users/router.py`), y desde 2026-12-09 la sucursal que se asigna debe ser de la misma organización.
 12. **RESUELTO 2026-11-24 — Cookies `secure=False`.** `access_token` y `support_org_id` salen con `Secure` según `COOKIE_SECURE` (`app/core/security/cookies.py`): `auto` (por omisión) = solo si la petición llegó por https (`X-Forwarded-Proto`), `true` = siempre, `false` = nunca.
+13. **RESUELTO 2026-12-09 — `CLIENTE` alcanzaba la API de la tienda.** Quedó confinado al portal (§3.C).
+14. **RESUELTO 2026-12-09 — Devolución cargada a un turno de caja ajeno.** `cash_session_id` debe ser de la organización y de la sucursal de la venta o de quien devuelve (`app/routers/returns.py`); al aprobar, el turno original solo se usa si es de la misma organización y sucursal (`app/crud/returns.py`).
+15. **RESUELTO 2026-12-09 — Usuario asignado a una sucursal de otra organización** (`PUT /api/users/{id}` con `branch_id` ajeno): 400.
+16. **RESUELTO 2026-12-09 — Cajera cambiaba el precio de lista.** Solo ADMINISTRADOR, DUEÑO y GERENTE (`ROLES_PRECIO_DE_LISTA`, `exigir_cambio_de_precio_de_lista` en `app/modules/products/services/precio_sucursal.py`): edición de producto sin sucursal, edición de variante e importación. Si el precio no cambia, no hay 403.
+17. **RESUELTO 2026-12-09 — Portal entre organizaciones.** `/api/portal/accounts`, saldo, movimientos y cotizaciones buscaban el correo en todas las organizaciones, y el registro público se ligaba a un cliente existente sin verificar el correo. Ver §3.D. También se quitó el respaldo a la organización 1 en la cuenta de muestra del admin.
+18. **RESUELTO 2026-12-09 — `/api/setup/initialize` cambiaba el giro a voluntad.** El giro decide qué módulos se pueden encender. ADMIN/DUEÑO lo eligen una vez (mismo giro = idempotente; otro = 409); `ATLAS_ONE_ENTERPRISE` solo lo asigna SUPERADMIN (403).
+19. **RESUELTO 2026-12-09 — El 500 devolvía el texto de la excepción** (SQL, datos). Ahora responde `{"detail": "Error interno del servidor (código X).", "error_id": X}` y el log `app.errors` guarda el detalle con el mismo `error_id`.
+20. **ABIERTO — GERENTE ve totales de toda la organización** en algunos reportes que no pasan por `metricas_ventas.ambito_sin_eleccion` (se cierra endpoint por endpoint, como el hueco 2).
+21. **ABIERTO — GERENTE aprueba devoluciones de otras sucursales** (`/returns/` usa `HQ_ROLES`, que lo incluye).
+22. **ABIERTO — SOPORTE_OPERATIVO puede cobrar y VENDEDOR dar de alta productos**: ninguno está confinado ni excluido en esos endpoints.
+23. **ABIERTO — Los seeds de presets pisan la plataforma.** `init_presets_v2.py` corre en cada deploy y sobrescribe lo editado en `industry_presets`; reaplicar un preset enciende módulos ocultos.

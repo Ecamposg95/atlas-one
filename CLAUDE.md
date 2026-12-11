@@ -50,8 +50,8 @@ cd frontend && npm ci
 npm run dev                               # Vite en :5173
 npm run build                             # tsc && vite build  (esto corre el CI — debe pasar tsc)
 
-# --- Tests (SQLite en memoria, ~30-50s) ---
-.venv/bin/python -m pytest -q --ignore=tests/test_cash_complete.py
+# --- Tests (SQLite en memoria; la suite completa tarda ~6 min) ---
+.venv/bin/python -m pytest -q
 .venv/bin/python -m pytest -q tests/test_gastro_phase2.py            # un archivo
 .venv/bin/python -m pytest -q -p no:warnings tests/test_outbox.py    # silenciar warnings
 
@@ -77,18 +77,18 @@ app/
     events.py        # EventBus, EVENT_REGISTRY, SalesDocumentCreated
     outbox.py        # dispatcher + worker del outbox transaccional
   routers/           # routers CORE (sales, cash, inventory, reports, hr, quotes, returns, printer…)
-    platform/        # 16 sub-routers SUPERADMIN (organizations, users, flags, incidents, stats…)
+    platform/        # ~21 sub-routers SUPERADMIN (organizations, users, flags, incidents, stats…)
   modules/           # arquitectura modular (destino canónico): auth, users, tenants, products,
                      #   customers, appointments, tables, kitchen, recipes, bar, conteos
                      #   (conteo físico con escáner), + stubs
-  models/            # 73 tablas; varios archivos son shims que re-exportan desde modules/
+  models/            # ~100 tablas (contando las de modules/); varios archivos son shims que re-exportan desde modules/
   schemas/           # Pydantic
   services/          # capabilities_service (presets), feature_flags, cash_reconciliation, audit
   subscribers/       # recipes.py, tables.py, abasto.py (handlers de SalesDocumentCreated)
 scripts/
   railway_init.py    # migraciones idempotentes + seeds — corre en cada deploy
   init_presets_v2.py # seed del catálogo de módulos y presets por industria
-frontend/src/pages/  # 76 vistas (ver docs/FRONTEND_VIEWS.md)
+frontend/src/pages/  # ~110 archivos de vista (ver docs/FRONTEND_VIEWS.md)
 docs/                # documentación de referencia — empieza por docs/README.md
 tests/               # pytest (SQLite en memoria); conftest.py = fixtures + seed data
 ```
@@ -168,12 +168,12 @@ Lo que se vende y no está construido se oculta (decisión 2026-11-24). El estad
 
 ## 6. Gotchas que te van a morder
 
-- **`tests/test_cash_complete.py` hace `sys.exit(1)` al importar** (es un script de integración que espera un server vivo). Rompe la colección de pytest. **Siempre** corre con `--ignore=tests/test_cash_complete.py`.
-- **Baseline de tests rojos preexistente:** la suite tiene ~35 fallos + 4 errores NO relacionados con tu cambio (`test_seed_presets`, `test_tenant_query_helpers`, `test_upsell_recommendations`, algunos `test_product_creation`/`appointments`). Para saber si TÚ rompiste algo: `git stash` tus cambios, corre, compara el conteo. Un cambio limpio no aumenta `failed`.
+- **`tests/test_cash_complete.py` hace `sys.exit(1)` al importar** (es un script de integración que espera un server vivo). `pytest.ini` ya lo excluye (`addopts`); si lo nombras a mano, rompe la colección.
+- **La suite está en verde** (2026-12-09: 2,772 pasan, 2 omitidas, 0 fallos; también en el CI). Cualquier rojo es tuyo hasta demostrar lo contrario: `git stash`, corre y compara. `tests/test_ai_proveedor_anthropic.py` necesita el paquete `anthropic`; si tu entorno no lo tiene, `--ignore` ese archivo.
 - **Columnas raw fuera del ORM:** `parked_tickets.status`/`converted_to_sale_id`, `sales_documents.global_discount_pct`, `branches.printer_cols` existen en la DB (railway_init) pero NO en los modelos. Se leen con `setattr`/SQL crudo. No asumas que un `setattr` persiste si la columna no está mapeada. (`printer_cols` además tiene **cero lectores** en todo `app/` — no la uses como precedente, es candidata a `DROP COLUMN`.)
 - **Locks no-op en SQLite:** para probar concurrencia real necesitas Postgres. Los candados del dinero (existencias y documento en `create_sale`/`cancel_sale`/`convert-to-sale`/`approve_return`, saldo del cliente en abonos) se prueban con `scripts/prueba_concurrencia_ventas.py` contra un Postgres desechable (instrucciones en su docstring); `tests/test_candados_dinero.py` y `tests/test_candados_saldo_cliente.py` solo vigilan que nadie los quite. Orden global de candados: (devolución →) documento de venta → existencias (por id) → cliente (`customers/services.py::cliente_con_candado`); respétalo o habrá interbloqueos. Una fila que la sesión ya cargó NO se refresca al releerla con `with_for_update()`: usa `populate_existing()` si pudo haberse leído antes sin candado. Para dead-letter/outbox worker, el worker está **gateado off en SQLite** — en dev local los subscribers gastro no se disparan solos.
 - **Doble convención de PK** (Integer vs UUID String(36)) — ver regla de oro #4.
-- **RBAC dual y débil:** solo 3 routers usan `require_module`; ADMIN/DUEÑO hacen bypass; branch scoping NO está enforced a nivel framework. **No confíes en el RBAC como candado de seguridad** — ver los 12 huecos en [`docs/RBAC.md §5`](docs/RBAC.md).
+- **RBAC dual y débil:** `require_module` cubre ya ~15 routers (tabla en `docs/RBAC.md §3.B`) pero ADMIN/DUEÑO hacen bypass; solo `BODEGUERO` y `CLIENTE` están confinados por lista blanca (`rol_confinado.py`); branch scoping NO está enforced a nivel framework. **No confíes en el RBAC como candado de seguridad** — ver los huecos abiertos en [`docs/RBAC.md §5`](docs/RBAC.md).
 - **`quotes convert-to-sale` SÍ emite `SalesDocumentCreated`** (desde 2026-11-24, igual que `create_sale`: `EventBus.enqueue` dentro de la misma transacción + `drain_now` tras el commit), así que descuenta insumos de receta y revisa reabasto. Dos matices: el subscriber de recetas descuenta en `quote.branch_id` (la sucursal donde se cotizó), aunque el stock del producto se descuente en la sucursal de quien cobra; y el subscriber de mesas no hace nada aquí (una cotización no nace de un ticket pausado).
 - **Tres mecanismos de migración, no uno.** La regla de oro #3 solo documenta `scripts/railway_init.py` (automático, corre en cada deploy — hoy vía el `CMD` del `Dockerfile` de producción; `Procfile`/`railway.json` quedan de reserva). Pero también existen `scripts/migrate.py` + 25 `scripts/migrate_*.py` (con tabla `schema_migrations`) que **NO corren solos** — hay que correrlos a mano en cada entorno (VPS, bases restauradas). `alembic/` es el tercero: reserva vacía, no lo uses (regla de oro #3 sigue vigente para código nuevo). Ver `.superpowers/sdd/db-audit/schema-findings.md §7.1` (auditoría 2026-09-19, no versionada — gitignored). **Excepción 2026-09-22:** `scripts/migrate_add_payment_cash_session.py` (columna `payments.cash_session_id` + backfill) y `scripts/migrate_add_cash_movement_author.py` (`cash_movements.created_by_user_id`) ya **no hace falta correrlos a mano** — ambas columnas se sumaron a `railway_init.py` y corren solas en cada deploy; esos scripts quedan solo como vía "en caliente, sin reiniciar" opcional. **Excepción 2026-11-24:** los dos índices únicos que protegen dinero real (`uq_sales_org_client_uuid` contra el cobro doble, `uq_sale_return_pending_per_sale` contra la devolución duplicada) y la columna `sales_documents.client_uuid` también corren ya solos: `railway_init.py::asegurar_indices_unicos_de_dinero`. Si la base trae duplicados preexistentes el índice NO se crea, el arranque sigue y queda un aviso `RAILWAY_INIT: … NO se creo` en el log (búscalo tras restaurar una base); el siguiente deploy lo reintenta. Los scripts `migrate_add_sales_client_uuid.py` / `migrate_add_unique_pending_return.py` quedan como vía opcional "en caliente".
 - **`tests/conftest.py` usa `sqlite:///file::memory:?cache=shared` sin `uri=True`.** Sin ese flag SQLAlchemy no lo interpreta como URI de SQLite: `file::memory:?cache=shared` se toma como nombre de archivo literal, así que la "DB en memoria" es en realidad un archivo real en el directorio de trabajo. Dos procesos de `pytest` corriendo en paralelo **en el mismo worktree** (dos agentes, o un worktree + su checkout original) se pisan esa base. Corre la suite de a uno por worktree, o en worktrees distintos.
