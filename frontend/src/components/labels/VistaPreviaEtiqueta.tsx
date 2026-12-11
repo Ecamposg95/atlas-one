@@ -77,7 +77,7 @@ export function VistaPreviaEtiqueta({ preview, cargando, error, titulo }: Props)
             <div className="flex flex-col items-center gap-2">
               <EtiquetaSVG preview={preview} />
               <p className="text-[10px] text-slate-500">
-                {preview.width} × {preview.height} dots · 51 × 25 mm a 203 dpi · {preview.kind}
+                {preview.width} × {preview.height} dots · {preview.formato === '51x51' ? '51 × 51' : '51 × 25'} mm a 203 dpi · {preview.kind}
               </p>
             </div>
           ) : (

@@ -16,6 +16,11 @@ from pydantic import BaseModel, Field
 MAX_COPIAS = 99
 MAX_ETIQUETAS = 500
 
+# Tamaño del rollo. Lo elige cada computadora (su Zebra, su rollo); por omisión
+# la de 51 x 25 que Roma ya validó. Debe coincidir con `FORMATOS` de
+# `app/services/labels/zpl.py`.
+Formato = Literal["51x25", "51x51"]
+
 
 class LabelCandidate(BaseModel):
     """Una variante viva con todo lo que la etiqueta y la tabla necesitan."""
@@ -61,6 +66,7 @@ class PreviewRequest(BaseModel):
     price: Optional[str] = None
     size: Optional[str] = None
     color: Optional[str] = None
+    formato: Formato = "51x25"
 
 
 class TextElement(BaseModel):
@@ -86,6 +92,7 @@ class BarcodeElement(BaseModel):
 
 
 class PreviewResponse(BaseModel):
+    formato: Formato = "51x25"
     width: int
     height: int
     kind: str
@@ -101,6 +108,7 @@ class JobItem(BaseModel):
 
 class JobRequest(BaseModel):
     items: List[JobItem] = Field(min_length=1)
+    formato: Formato = "51x25"
 
 
 class SkippedItem(BaseModel):
