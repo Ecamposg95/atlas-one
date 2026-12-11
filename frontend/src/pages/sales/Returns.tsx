@@ -62,9 +62,9 @@ function ReturnsAdminView() {
   const esTelefono = useEsTelefono()
   const sucursales = useSucursalesVendibles(esHq)
   const conSucursales = esHq && sucursales.length > 1
-  // El gerente no elige sucursal, pero `/returns/` le devuelve toda la organización:
-  // la columna "Sucursal" le dice de dónde viene cada fila.
-  const muestraSucursal = conSucursales || role === 'GERENTE'
+  // El gerente no elige sucursal y desde 2026-12-11 `/returns/` solo le da la suya
+  // (hueco 21 de docs/RBAC.md): la columna "Sucursal" sobraría.
+  const muestraSucursal = conSucursales
   const [sucursal, setSucursal] = useState<number | ''>('')
 
   const [tab, setTab] = useState<Pestana>('pending')
@@ -90,8 +90,8 @@ function ReturnsAdminView() {
   const [rejectReason, setRejectReason] = useState('')
 
   // `branch_id` solo cuando un rol de oficina eligió sucursal. Sin él, `/returns/`
-  // (`resolver_ambito`; HQ_ROLES incluye GERENTE) da toda la organización a admin,
-  // dueño y gerente —como hoy— y a la cajera la suya.
+  // da toda la organización a admin y dueño; al gerente y a la cajera, la suya
+  // (aunque mandaran otra: el backend la impone).
   const loadPendientes = useCallback(async (bid: number | '') => {
     const mio = ++reqPend.current
     setLoadingPend(true)
