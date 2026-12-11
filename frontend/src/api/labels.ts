@@ -1,4 +1,5 @@
 import client from './client'
+import type { PapelEtiqueta } from './impresion'
 
 /**
  * `/api/labels/*` — etiquetas de mostrador para la Zebra.
@@ -97,8 +98,13 @@ export type LabelElement = LabelTextElement | LabelBarcodeElement
 export type LabelFormato = '51x25' | '51x51'
 
 export interface LabelPreview {
-  formato?: LabelFormato
-  /** Lienzo en dots: 408 × 200 (51 × 25 mm) o 408 × 406 (51 × 51 mm) a 203 dpi. */
+  /** Plantilla validada que se usó ('51x25' | '51x51'), o null si el diseño es el flexible. */
+  formato?: LabelFormato | null
+  /** El papel con el que se compuso (el de la computadora, o el que se mandó). */
+  papel?: PapelEtiqueta
+  /** "51 × 51 mm · 203 dpi". */
+  descripcion?: string
+  /** Lienzo en dots: sale del papel (51 × 25 mm a 203 dpi = 408 × 200). */
   width: number
   height: number
   kind: string
@@ -150,8 +156,20 @@ export const labelsApi = {
    * 404 si la variante no es visible para el usuario; 422 con el motivo si no
    * se puede imprimir (sin código de barras, código no imprimible).
    */
-  preview: async (variantId: string, formato: LabelFormato = '51x25'): Promise<LabelPreview> => {
-    const { data } = await client.post<LabelPreview>('/labels/preview', { variant_id: variantId, formato })
+  preview: async (variantId: string, papel?: PapelEtiqueta | null): Promise<LabelPreview> => {
+    const { data } = await client.post<LabelPreview>('/labels/preview', { variant_id: variantId, ...(papel ? { papel } : {}) })
+    return data
+  },
+
+  /**
+   * POST /api/labels/preview con datos de ejemplo: lo usa la configuración del
+   * papel para enseñar cómo queda antes de guardar.
+   */
+  previewEjemplo: async (papel: PapelEtiqueta): Promise<LabelPreview> => {
+    const { data } = await client.post<LabelPreview>('/labels/preview', {
+      sku: 'CHT-ADI-357099-BLANCO-36', name: 'Tenis Adidas 35-7099', brand: 'Adidas',
+      barcode: '2017000030492', price: '650', size: '36', color: 'Blanco', papel,
+    })
     return data
   },
 
@@ -163,14 +181,27 @@ export const labelsApi = {
    * agente. El tope de 500 etiquetas se evalúa antes de mirar el catálogo y
    * responde 422 con un mensaje accionable.
    */
-  createJob: async (items: LabelJobItem[], formato: LabelFormato = '51x25'): Promise<LabelJob> => {
-    const { data } = await client.post<LabelJob>('/labels/jobs', { items, formato })
+  createJob: async (items: LabelJobItem[], papel?: PapelEtiqueta | null): Promise<LabelJob> => {
+    const { data } = await client.post<LabelJob>('/labels/jobs', { items, ...(papel ? { papel } : {}) })
     return { content_base64: data?.content_base64 ?? '', labels: data?.labels ?? 0, skipped: data?.skipped ?? [] }
   },
 
   /** GET /api/labels/test — etiqueta de calibración en base64 (una copia). */
-  testLabel: async (formato: LabelFormato = '51x25'): Promise<string> => {
-    const { data } = await client.get<{ content_base64?: string }>('/labels/test', { params: { formato } })
+  testLabel: async (): Promise<string> => {
+    const { data } = await client.get<{ content_base64?: string }>('/labels/test')
+    return data?.content_base64 ?? ''
+  },
+
+  /**
+   * POST /api/labels/calibracion — ZPL para ajustar la Zebra sin terminal:
+   * `prueba`, `alineacion` (marco y cruz) o `guardar_en_impresora` (^JUS).
+   */
+  calibracion: async (
+    herramienta: 'prueba' | 'alineacion' | 'guardar_en_impresora', papel?: PapelEtiqueta | null,
+  ): Promise<string> => {
+    const { data } = await client.post<{ content_base64?: string }>('/labels/calibracion', {
+      herramienta, ...(papel ? { papel } : {}),
+    })
     return data?.content_base64 ?? ''
   },
 }

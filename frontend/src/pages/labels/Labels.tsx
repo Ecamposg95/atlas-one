@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-import { labelsApi, type LabelCandidate, type LabelFormato, type LabelPreview } from '../../api/labels'
-import { FORMATOS_ETIQUETA } from '../../components/labels/formatos'
+import { labelsApi, type LabelCandidate, type LabelPreview } from '../../api/labels'
+import { ConfigEtiquetadora } from '../../components/labels/ConfigEtiquetadora'
+import { useEtiquetadora } from '../../components/labels/useEtiquetadora'
 import { productsApi } from '../../api/products'
 import { AgentUnreachableError, printerApi } from '../../api/printer'
 import { DaxCard } from '../../components/ui/DaxCard'
@@ -36,15 +37,10 @@ import {
  * Diseño: `docs/superpowers/specs/2026-09-22-etiquetas-en-atlas-one-design.md`.
  */
 
-/** La Zebra no es la impresora del ticket: su cola se recuerda aparte. */
-const COLA_KEY = 'atlas_labels_printer'
-/** El tamaño del rollo también es de esta computadora (su Zebra, su rollo). */
-const FORMATO_KEY = 'atlas_labels_formato'
-
-function formatoGuardado(): LabelFormato {
-  const v = localStorage.getItem(FORMATO_KEY)
-  return FORMATOS_ETIQUETA.some((f) => f.value === v) ? (v as LabelFormato) : '51x25'
-}
+/**
+ * La impresora de etiquetas (cola y papel) es de ESTA computadora y vive en el
+ * servidor: `useEtiquetadora` (centro de impresión, `/api/impresion`).
+ */
 
 export function Labels() {
   const esTelefono = useEsTelefono()
@@ -85,8 +81,10 @@ export function Labels() {
   const [previaError, setPreviaError] = useState<string | null>(null)
 
   const [colas, setColas] = useState<string[]>([])
-  const [cola, setCola] = useState<string>(() => localStorage.getItem(COLA_KEY) ?? '')
-  const [formato, setFormato] = useState<LabelFormato>(formatoGuardado)
+  const { etiquetadora, sinServidor, guardar: guardarEtiquetadora } = useEtiquetadora()
+  const cola = etiquetadora?.cola ?? ''
+  const papel = etiquetadora?.papel ?? null
+  const [configAbierta, setConfigAbierta] = useState(false)
   const [agenteVivo, setAgenteVivo] = useState<boolean | null>(null)
   const [imprimiendo, setImprimiendo] = useState(false)
 
@@ -103,19 +101,10 @@ export function Labels() {
     if (!vivo) { setColas([]); return }
     const lista = await printerApi.getLocalPrinters()
     setColas(lista)
-    // Sin cola recordada (o si la recordada ya no existe) se propone la primera.
-    setCola((actual) => (actual && lista.includes(actual) ? actual : (lista[0] ?? '')))
   }, [])
 
   useEffect(() => { void cargarColas() }, [cargarColas])
 
-  useEffect(() => {
-    if (cola) localStorage.setItem(COLA_KEY, cola)
-  }, [cola])
-
-  useEffect(() => {
-    localStorage.setItem(FORMATO_KEY, formato)
-  }, [formato])
 
   // ── Candidatos ─────────────────────────────────────────────────────────
   const cargar = useCallback(async () => {
@@ -175,19 +164,19 @@ export function Labels() {
     setPreviaError(null)
     setPreviaCargando(true)
     try {
-      setPrevia(await labelsApi.preview(item.variant_id, formato))
+      setPrevia(await labelsApi.preview(item.variant_id, papel))
     } catch (e: any) {
       setPreviaError(errorDetailText(e?.response?.data?.detail, 'No se pudo armar la vista previa.'))
     } finally {
       setPreviaCargando(false)
     }
-  }, [formato])
+  }, [papel])
 
-  // Al cambiar el tamaño del rollo, la vista previa abierta se vuelve a armar.
+  // Al cambiar el papel, la vista previa abierta se vuelve a armar.
   useEffect(() => {
     if (activa) void verPrevia(activa)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formato])
+  }, [papel])
 
   // ── Selección y copias ─────────────────────────────────────────────────
   const alternar = (variantId: string) => {
@@ -218,7 +207,7 @@ export function Labels() {
 
   // ── Impresión ──────────────────────────────────────────────────────────
   const mandarAlAgente = async (base64: string, queEs: string) => {
-    if (!cola) { toast.error('Elige la cola de la Zebra antes de imprimir.'); return }
+    if (!cola) { setConfigAbierta(true); toast.error('Configura la impresora de etiquetas de esta computadora.'); return }
     try {
       await printerApi.printViaAgent(cola, base64)
       toast.success(`${queEs} enviado a ${cola}.`)
@@ -240,7 +229,7 @@ export function Labels() {
       )
       return
     }
-    if (!cola) { toast.error('Elige la cola de la Zebra antes de imprimir.'); return }
+    if (!cola) { setConfigAbierta(true); toast.error('Configura la impresora de etiquetas de esta computadora.'); return }
 
     const ok = await confirm({
       title: `Imprimir ${resumen.etiquetas} ${resumen.etiquetas === 1 ? 'etiqueta' : 'etiquetas'}`,
@@ -274,7 +263,7 @@ export function Labels() {
 
     setImprimiendo(true)
     try {
-      const job = await labelsApi.createJob(resumen.items, formato)
+      const job = await labelsApi.createJob(resumen.items, papel)
       // El backend también omite renglones (variante borrada, otra sucursal):
       // su `skipped` manda sobre lo que esta pantalla calculó.
       if (job.skipped.length > 0) {
@@ -295,7 +284,7 @@ export function Labels() {
   const imprimirPrueba = async () => {
     setImprimiendo(true)
     try {
-      const b64 = await labelsApi.testLabel(formato)
+      const b64 = await labelsApi.calibracion('prueba', papel)
       if (!b64) { toast.error('El backend no devolvió la etiqueta de prueba.'); return }
       await mandarAlAgente(b64, 'Etiqueta de prueba')
     } catch (e: any) {
@@ -316,11 +305,19 @@ export function Labels() {
 
   return (
     <div className="space-y-4">
+      <ConfigEtiquetadora
+        open={configAbierta}
+        onClose={() => setConfigAbierta(false)}
+        actual={etiquetadora}
+        colas={colas}
+        onRecargarColas={() => void cargarColas()}
+        onGuardar={guardarEtiquetadora}
+      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-black text-white">Etiquetas</h1>
           <p className="text-xs text-slate-500">
-            Etiqueta de {formato === '51x51' ? '51 × 51' : '51 × 25'} mm para la Zebra. Se imprime por el agente local.
+            Etiqueta de {papel ? `${papel.ancho_mm} × ${papel.alto_mm} mm` : '51 × 25 mm'} para la Zebra. Se imprime por el agente local.
           </p>
         </div>
         <button
@@ -404,43 +401,28 @@ export function Labels() {
             </button>
           </div>
 
-          <div className="min-w-[8rem]">
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-              Tamaño del rollo
-            </label>
-            <select
-              className="dax-input w-full text-sm"
-              value={formato}
-              onChange={(e) => setFormato(e.target.value as LabelFormato)}
-              title="El tamaño de las etiquetas que tiene puesto la Zebra de esta computadora"
-            >
-              {FORMATOS_ETIQUETA.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-            </select>
-          </div>
-
           <div className="min-w-[12rem] flex-1">
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-              Cola de la Zebra
-            </label>
-            <div className="flex gap-2">
-              <select
-                className="dax-input w-full text-sm"
-                value={cola}
-                onChange={(e) => setCola(e.target.value)}
-                disabled={colas.length === 0}
-              >
-                {colas.length === 0 && <option value="">Sin colas</option>}
-                {colas.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+              Impresora de etiquetas
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-dax-text truncate" data-testid="resumen-etiquetadora">
+                {etiquetadora
+                  ? `${etiquetadora.cola} · ${etiquetadora.papel.ancho_mm} × ${etiquetadora.papel.alto_mm} mm · ${etiquetadora.papel.dpi} dpi`
+                  : 'Sin configurar'}
+              </span>
               <button
                 type="button"
-                className="dax-btn-secondary px-3 text-sm"
-                onClick={() => void cargarColas()}
-                title="Volver a preguntarle al agente"
+                className="dax-btn-secondary px-3 text-sm shrink-0"
+                onClick={() => { void cargarColas(); setConfigAbierta(true) }}
+                title="Cola, tamaño del rollo y calibración de la Zebra de esta computadora"
               >
-                <i className="fa-solid fa-rotate" />
+                <i className="fa-solid fa-sliders" /> Configurar
               </button>
             </div>
+            {sinServidor && etiquetadora && (
+              <p className="text-[10px] text-dax-warning mt-1">Sin conexión con el servidor: se usa la última configuración de esta computadora.</p>
+            )}
           </div>
 
           <button

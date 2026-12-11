@@ -474,8 +474,10 @@ def delete_organization(
         # huérfanos); api_key sí la tiene (y apunta a users), así que va antes
         # de borrar usuarios y la org.
         from sqlalchemy import text as _sql
+        # `estaciones_impresion` (centro de impresión) apunta a branches y
+        # users: va antes de borrar sucursales y usuarios.
         for tabla in ("channel_leads", "channel_product_metrics", "channel_idempotency",
-                      "channel_availability", "api_key"):
+                      "channel_availability", "api_key", "estaciones_impresion"):
             if tabla in existing_tables:
                 deleted[tabla] = db.execute(
                     _sql(f"DELETE FROM {tabla} WHERE organization_id = :org"), {"org": org_id}

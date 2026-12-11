@@ -11,6 +11,19 @@ from .barcode import (  # noqa: F401
     encode_code128,
     encode_ean13,
 )
+from .papel import (  # noqa: F401
+    PAPEL_51X25,
+    PAPEL_51X51,
+    EspecPapel,
+    EtiquetaNoCabe,
+    alineacion_papel,
+    guardar_en_impresora,
+    layout_papel,
+    lote_papel,
+    papel_de_formato,
+    prueba_papel,
+    zpl_papel,
+)
 from .zpl import (  # noqa: F401
     BARCODE_HEIGHT,
     FORMATO_51X25,
@@ -37,4 +50,6 @@ __all__ = [
     "Bars", "DatosEtiqueta", "Text",
     "build_batch", "build_label", "build_test_label", "fit_text", "layout",
     "parse_price", "zpl_safe",
+    "PAPEL_51X25", "PAPEL_51X51", "EspecPapel", "EtiquetaNoCabe", "alineacion_papel",
+    "guardar_en_impresora", "layout_papel", "lote_papel", "papel_de_formato", "prueba_papel", "zpl_papel",
 ]

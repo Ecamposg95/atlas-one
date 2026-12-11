@@ -12,7 +12,7 @@ import base64
 from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -24,6 +24,7 @@ from app.modules.labels import services
 from app.modules.labels.schemas import (
     MAX_ETIQUETAS,
     BarcodeElement,
+    CalibracionRequest,
     CandidatesResponse,
     Formato,
     JobRequest,
@@ -34,20 +35,48 @@ from app.modules.labels.schemas import (
     TextElement,
 )
 from app.modules.products.sale_name import normalizar_genero
+from app.modules.impresion.schemas import PapelEtiqueta
+from app.modules.impresion.services import papel_etiquetas_de
 from app.services.labels import (
-    FORMATOS,
     Bars,
     DatosEtiqueta,
-    build_batch,
-    build_label,
-    build_test_label,
+    EspecPapel,
+    EtiquetaNoCabe,
+    alineacion_papel,
     detect,
-    layout,
+    guardar_en_impresora,
+    layout_papel,
+    lote_papel,
+    papel_de_formato,
     parse_price,
+    prueba_papel,
+    zpl_papel,
 )
 
 # El módulo entero está gateado: sin `labels` habilitado no hay ni vista previa.
 router = APIRouter(dependencies=[Depends(require_module("labels"))])
+
+
+def _papel(
+    db: Session, org_id: int, device_id: Optional[str],
+    explicito: Optional[PapelEtiqueta], formato: Optional[str],
+) -> EspecPapel:
+    """De dónde sale el papel, en orden: el que manda la pantalla, el de la
+    impresora de etiquetas de ESTA computadora, el `formato` de los clientes
+    anteriores, y 51 x 25."""
+    if explicito is not None:
+        return explicito.espec()
+    propio = papel_etiquetas_de(db, org_id, device_id)
+    if propio is not None:
+        return propio
+    return papel_de_formato(formato or "51x25")
+
+
+def _papel_out(papel: EspecPapel) -> dict:
+    return PapelEtiqueta(
+        ancho_mm=papel.ancho_mm, alto_mm=papel.alto_mm, dpi=papel.dpi, medio=papel.medio,
+        dx=papel.dx, dy=papel.dy, tono=papel.tono, velocidad=papel.velocidad,
+    ).model_dump()
 
 
 def _b64(zpl: str) -> str:
@@ -117,6 +146,7 @@ def listar_candidatos(
 @router.post("/preview", response_model=PreviewResponse)
 def vista_previa(
     body: PreviewRequest,
+    x_device_id: Optional[str] = Header(None, alias="X-Device-ID"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
@@ -147,21 +177,29 @@ def vista_previa(
         raise HTTPException(status_code=422, detail=f"{datos.sku or datos.name}: {motivo.lower()}")
 
     spec = detect(datos.barcode)
-    ancho, alto = FORMATOS[body.formato]
+    papel = _papel(db, org_id, x_device_id, body.papel, body.formato)
+    try:
+        elementos = layout_papel(datos, papel, spec)
+    except EtiquetaNoCabe as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    ancho, alto = papel.lienzo
     return {
-        "formato": body.formato,
+        "formato": papel.plantilla,
+        "papel": _papel_out(papel),
+        "descripcion": papel.descripcion,
         "width": ancho,
         "height": alto,
         "kind": spec.kind,
         "warning": spec.warning,
-        "elements": _serializar(layout(datos, spec, body.formato)),
-        "zpl": build_label(datos, 1, spec, formato=body.formato),
+        "elements": _serializar(elementos),
+        "zpl": zpl_papel(datos, papel, 1, spec),
     }
 
 
 @router.post("/jobs", response_model=JobResponse)
 def crear_trabajo(
     body: JobRequest,
+    x_device_id: Optional[str] = Header(None, alias="X-Device-ID"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
@@ -187,6 +225,7 @@ def crear_trabajo(
 
     precios = services.precios_de_sucursal(db, current_user, org_id, list(encontradas))
 
+    papel = _papel(db, org_id, x_device_id, body.papel, body.formato)
     lote: List[tuple] = []
     omitidas: List[dict] = []
     impresas = 0
@@ -204,11 +243,17 @@ def crear_trabajo(
                 "variant_id": item.variant_id, "sku": datos.sku, "reason": motivo,
             })
             continue
+        # Que quepa en ESTE papel: si no, se omite con su motivo y el resto sale.
+        try:
+            layout_papel(datos, papel)
+        except EtiquetaNoCabe as exc:
+            omitidas.append({"variant_id": item.variant_id, "sku": datos.sku, "reason": str(exc)})
+            continue
         lote.append((datos, item.copies))
         impresas += item.copies
 
     return {
-        "content_base64": _b64(build_batch(lote, body.formato)) if lote else "",
+        "content_base64": _b64(lote_papel(lote, papel)) if lote else "",
         "labels": impresas,
         "skipped": omitidas,
     }
@@ -217,9 +262,41 @@ def crear_trabajo(
 @router.get("/test", response_model=TestLabelResponse)
 def etiqueta_de_prueba(
     formato: Formato = "51x25",
+    x_device_id: Optional[str] = Header(None, alias="X-Device-ID"),
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
-    """Etiqueta de calibración: la misma del agente, para ajustar la Zebra
-    antes de gastar rollo."""
-    return {"content_base64": _b64(build_test_label(formato))}
+    """Etiqueta de calibración en el papel de esta computadora (o `formato`)."""
+    try:
+        return {"content_base64": _b64(prueba_papel(_papel(db, org_id, x_device_id, None, formato)))}
+    except EtiquetaNoCabe as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/calibracion", response_model=TestLabelResponse)
+def calibracion(
+    body: CalibracionRequest,
+    x_device_id: Optional[str] = Header(None, alias="X-Device-ID"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    org_id: int = Depends(get_current_active_organization),
+):
+    """ZPL para ajustar la Zebra desde la pantalla, sin terminal.
+
+    * `prueba`: una etiqueta de ejemplo.
+    * `alineacion`: marco al borde, cruz al centro y medidas; si sale cortado,
+      se corrige el desplazamiento.
+    * `guardar_en_impresora`: deja ancho, alto, tipo de rollo y desplazamiento
+      guardados en la Zebra (`^JUS`). No imprime nada.
+    """
+    papel = _papel(db, org_id, x_device_id, body.papel, None)
+    herramienta = {
+        "prueba": prueba_papel,
+        "alineacion": alineacion_papel,
+        "guardar_en_impresora": guardar_en_impresora,
+    }[body.herramienta]
+    try:
+        return {"content_base64": _b64(herramienta(papel))}
+    except EtiquetaNoCabe as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
