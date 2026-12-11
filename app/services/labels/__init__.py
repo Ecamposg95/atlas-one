@@ -13,6 +13,9 @@ from .barcode import (  # noqa: F401
 )
 from .zpl import (  # noqa: F401
     BARCODE_HEIGHT,
+    FORMATO_51X25,
+    FORMATO_51X51,
+    FORMATOS,
     LABEL_HEIGHT,
     LABEL_WIDTH,
     MARGIN,
@@ -30,7 +33,7 @@ from .zpl import (  # noqa: F401
 
 __all__ = [
     "BarcodeSpec", "detect", "ean13_checksum_ok", "encode_code128", "encode_ean13",
-    "BARCODE_HEIGHT", "LABEL_HEIGHT", "LABEL_WIDTH", "MARGIN",
+    "BARCODE_HEIGHT", "FORMATO_51X25", "FORMATO_51X51", "FORMATOS", "LABEL_HEIGHT", "LABEL_WIDTH", "MARGIN",
     "Bars", "DatosEtiqueta", "Text",
     "build_batch", "build_label", "build_test_label", "fit_text", "layout",
     "parse_price", "zpl_safe",

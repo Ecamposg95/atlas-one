@@ -25,6 +25,7 @@ from app.modules.labels.schemas import (
     MAX_ETIQUETAS,
     BarcodeElement,
     CandidatesResponse,
+    Formato,
     JobRequest,
     JobResponse,
     PreviewRequest,
@@ -34,8 +35,7 @@ from app.modules.labels.schemas import (
 )
 from app.modules.products.sale_name import normalizar_genero
 from app.services.labels import (
-    LABEL_HEIGHT,
-    LABEL_WIDTH,
+    FORMATOS,
     Bars,
     DatosEtiqueta,
     build_batch,
@@ -147,13 +147,15 @@ def vista_previa(
         raise HTTPException(status_code=422, detail=f"{datos.sku or datos.name}: {motivo.lower()}")
 
     spec = detect(datos.barcode)
+    ancho, alto = FORMATOS[body.formato]
     return {
-        "width": LABEL_WIDTH,
-        "height": LABEL_HEIGHT,
+        "formato": body.formato,
+        "width": ancho,
+        "height": alto,
         "kind": spec.kind,
         "warning": spec.warning,
-        "elements": _serializar(layout(datos, spec)),
-        "zpl": build_label(datos, 1, spec),
+        "elements": _serializar(layout(datos, spec, body.formato)),
+        "zpl": build_label(datos, 1, spec, formato=body.formato),
     }
 
 
@@ -206,7 +208,7 @@ def crear_trabajo(
         impresas += item.copies
 
     return {
-        "content_base64": _b64(build_batch(lote)) if lote else "",
+        "content_base64": _b64(build_batch(lote, body.formato)) if lote else "",
         "labels": impresas,
         "skipped": omitidas,
     }
@@ -214,9 +216,10 @@ def crear_trabajo(
 
 @router.get("/test", response_model=TestLabelResponse)
 def etiqueta_de_prueba(
+    formato: Formato = "51x25",
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
     """Etiqueta de calibración: la misma del agente, para ajustar la Zebra
     antes de gastar rollo."""
-    return {"content_base64": _b64(build_test_label())}
+    return {"content_base64": _b64(build_test_label(formato))}

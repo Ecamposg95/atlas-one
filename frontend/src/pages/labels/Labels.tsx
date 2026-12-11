@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-import { labelsApi, type LabelCandidate, type LabelPreview } from '../../api/labels'
+import { labelsApi, type LabelCandidate, type LabelFormato, type LabelPreview } from '../../api/labels'
+import { FORMATOS_ETIQUETA } from '../../components/labels/formatos'
 import { productsApi } from '../../api/products'
 import { AgentUnreachableError, printerApi } from '../../api/printer'
 import { DaxCard } from '../../components/ui/DaxCard'
@@ -37,6 +38,13 @@ import {
 
 /** La Zebra no es la impresora del ticket: su cola se recuerda aparte. */
 const COLA_KEY = 'atlas_labels_printer'
+/** El tamaño del rollo también es de esta computadora (su Zebra, su rollo). */
+const FORMATO_KEY = 'atlas_labels_formato'
+
+function formatoGuardado(): LabelFormato {
+  const v = localStorage.getItem(FORMATO_KEY)
+  return FORMATOS_ETIQUETA.some((f) => f.value === v) ? (v as LabelFormato) : '51x25'
+}
 
 export function Labels() {
   const esTelefono = useEsTelefono()
@@ -78,6 +86,7 @@ export function Labels() {
 
   const [colas, setColas] = useState<string[]>([])
   const [cola, setCola] = useState<string>(() => localStorage.getItem(COLA_KEY) ?? '')
+  const [formato, setFormato] = useState<LabelFormato>(formatoGuardado)
   const [agenteVivo, setAgenteVivo] = useState<boolean | null>(null)
   const [imprimiendo, setImprimiendo] = useState(false)
 
@@ -103,6 +112,10 @@ export function Labels() {
   useEffect(() => {
     if (cola) localStorage.setItem(COLA_KEY, cola)
   }, [cola])
+
+  useEffect(() => {
+    localStorage.setItem(FORMATO_KEY, formato)
+  }, [formato])
 
   // ── Candidatos ─────────────────────────────────────────────────────────
   const cargar = useCallback(async () => {
@@ -162,13 +175,19 @@ export function Labels() {
     setPreviaError(null)
     setPreviaCargando(true)
     try {
-      setPrevia(await labelsApi.preview(item.variant_id))
+      setPrevia(await labelsApi.preview(item.variant_id, formato))
     } catch (e: any) {
       setPreviaError(errorDetailText(e?.response?.data?.detail, 'No se pudo armar la vista previa.'))
     } finally {
       setPreviaCargando(false)
     }
-  }, [])
+  }, [formato])
+
+  // Al cambiar el tamaño del rollo, la vista previa abierta se vuelve a armar.
+  useEffect(() => {
+    if (activa) void verPrevia(activa)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formato])
 
   // ── Selección y copias ─────────────────────────────────────────────────
   const alternar = (variantId: string) => {
@@ -255,7 +274,7 @@ export function Labels() {
 
     setImprimiendo(true)
     try {
-      const job = await labelsApi.createJob(resumen.items)
+      const job = await labelsApi.createJob(resumen.items, formato)
       // El backend también omite renglones (variante borrada, otra sucursal):
       // su `skipped` manda sobre lo que esta pantalla calculó.
       if (job.skipped.length > 0) {
@@ -276,7 +295,7 @@ export function Labels() {
   const imprimirPrueba = async () => {
     setImprimiendo(true)
     try {
-      const b64 = await labelsApi.testLabel()
+      const b64 = await labelsApi.testLabel(formato)
       if (!b64) { toast.error('El backend no devolvió la etiqueta de prueba.'); return }
       await mandarAlAgente(b64, 'Etiqueta de prueba')
     } catch (e: any) {
@@ -301,7 +320,7 @@ export function Labels() {
         <div>
           <h1 className="text-xl font-black text-white">Etiquetas</h1>
           <p className="text-xs text-slate-500">
-            Etiqueta de 51 × 25 mm para la Zebra. Se imprime por el agente local.
+            Etiqueta de {formato === '51x51' ? '51 × 51' : '51 × 25'} mm para la Zebra. Se imprime por el agente local.
           </p>
         </div>
         <button
@@ -383,6 +402,20 @@ export function Labels() {
             >
               Poner a los seleccionados
             </button>
+          </div>
+
+          <div className="min-w-[8rem]">
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+              Tamaño del rollo
+            </label>
+            <select
+              className="dax-input w-full text-sm"
+              value={formato}
+              onChange={(e) => setFormato(e.target.value as LabelFormato)}
+              title="El tamaño de las etiquetas que tiene puesto la Zebra de esta computadora"
+            >
+              {FORMATOS_ETIQUETA.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            </select>
           </div>
 
           <div className="min-w-[12rem] flex-1">
