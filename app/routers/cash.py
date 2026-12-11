@@ -18,6 +18,7 @@ from app.core.database import get_db
 from app.models import CashSession, CashSessionStatus, Payment, PaymentMethod, SalesDocument, DocumentStatus, CashMovement
 from app.schemas.cash import CashSessionCreate, CashSessionRead, CashSessionClose, CashMovementCreate, CashMovementRead, CashSessionCloseGuided, OpeningBalanceCorrection
 from app.core.security import get_current_user
+from app.core.security import require_rol_de_caja
 from app.models import User
 from app.models.users import Role
 from app.core.tenant_context import get_current_active_organization
@@ -212,7 +213,7 @@ def _ciego_para_cajera(data: dict) -> dict:
     data["returns"]["by_method"] = None
     return data
 
-@router.post("/open", response_model=CashSessionRead)
+@router.post("/open", response_model=CashSessionRead, dependencies=[Depends(require_rol_de_caja)])
 def open_session(
     session_in: CashSessionCreate,
     db: Session = Depends(get_db),
@@ -297,7 +298,7 @@ def open_session(
     return new_session
 
 
-@router.patch("/sessions/{session_id}/opening-balance", response_model=CashSessionRead)
+@router.patch("/sessions/{session_id}/opening-balance", response_model=CashSessionRead, dependencies=[Depends(require_rol_de_caja)])
 def corregir_saldo_inicial(
     session_id: int,
     payload: OpeningBalanceCorrection,
@@ -544,7 +545,7 @@ def _apply_close_to_session(
     )
 
 
-@router.post("/close", response_model=CashSessionRead)
+@router.post("/close", response_model=CashSessionRead, dependencies=[Depends(require_rol_de_caja)])
 def close_session(
     close_data: CashSessionClose,
     db: Session = Depends(get_db),
@@ -561,7 +562,7 @@ def close_session(
     return _apply_close_to_session(db, session, current_user, close_data.closing_balance, close_data.notes)
 
 
-@router.post("/sessions/{session_id}/close-guided", response_model=CashSessionRead)
+@router.post("/sessions/{session_id}/close-guided", response_model=CashSessionRead, dependencies=[Depends(require_rol_de_caja)])
 def close_session_guided(
     session_id: int,
     payload: CashSessionCloseGuided,
@@ -614,7 +615,7 @@ def close_session_guided(
 # MOVIMIENTOS DE CAJA (Entrada / Salida)
 # --------------------------------------------------------------------------
 
-@router.post("/movements", response_model=CashMovementRead)
+@router.post("/movements", response_model=CashMovementRead, dependencies=[Depends(require_rol_de_caja)])
 def register_cash_movement(
     payload: CashMovementCreate,
     db: Session = Depends(get_db),
@@ -1076,7 +1077,7 @@ def get_cash_summary(
         data = _ciego_para_cajera(data)
     return data
 
-@router.post("/inflow")
+@router.post("/inflow", dependencies=[Depends(require_rol_de_caja)])
 def register_inflow(
     amount: float,
     reason: str,
@@ -1126,7 +1127,7 @@ def register_inflow(
     db.commit()
     return {"message": "Entrada registrada", "amount": amount}
 
-@router.post("/outflow")
+@router.post("/outflow", dependencies=[Depends(require_rol_de_caja)])
 def register_outflow(
     amount: float,
     reason: str,

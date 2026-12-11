@@ -7,18 +7,42 @@ from app.core.database import get_db
 from app.schemas.returns import AutorizarConPin, SaleReturn, SaleReturnCreate, SaleReturnSummary
 from app.crud import returns as crud_returns
 from app.core.security import get_current_user
+from app.core.security import require_rol_de_caja
 from app.models.users import User
 from app.core.tenant_context import get_current_active_organization
 
 router = APIRouter()
 
 
+# Ámbito de las devoluciones (hueco 21 de docs/RBAC.md, 2026-12-11): dueño,
+# administrador y superadmin, toda la organización (o la sucursal que elijan);
+# gerente, caja y los demás, solo su sucursal. El gerente NO es de oficina aquí
+# (a diferencia de `metricas_ventas.resolver_ambito`, donde HQ_ROLES lo incluye):
+# aprueba con su criterio las devoluciones de su tienda, no las de otra.
+def _es_oficina(current_user: User) -> bool:
+    from app.routers.sales import _is_hq_role
+    return _is_hq_role(current_user)
+
+
+def _devolucion_visible(db: Session, return_id: str, org_id: int, current_user: User, query=None):
+    """La devolución si es de la organización y del ámbito de quien la pide; si
+    no, 404 (no se confirma que exista en otra sucursal)."""
+    from app.models.returns import SaleReturn as SRModel
+    q = query if query is not None else db.query(SRModel)
+    existente = q.filter(SRModel.id == return_id, SRModel.organization_id == org_id).first()
+    if not existente or (not _es_oficina(current_user) and existente.branch_id != current_user.branch_id):
+        raise HTTPException(status_code=404, detail="Devolución no encontrada")
+    return existente
+
+
 @router.get("/stats")
 def get_returns_stats(
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
-    """KPIs del módulo de devoluciones."""
+    """KPIs del módulo de devoluciones. Fuera de la oficina, solo de la
+    sucursal propia (mismo ámbito que la lista)."""
     from app.models.returns import SaleReturn as SR
     from app.models.sales import SalesDocument, DocumentStatus
 
@@ -26,21 +50,24 @@ def get_returns_stats(
     month_start = today.replace(day=1)
 
     base = db.query(SR).filter(SR.organization_id == org_id)
+    ventas_f = [SalesDocument.organization_id == org_id]
+    if not _es_oficina(current_user):
+        base = base.filter(SR.branch_id == current_user.branch_id)
+        ventas_f.append(SalesDocument.branch_id == current_user.branch_id)
 
     pending_count = base.filter(SR.status == "PENDING").count()
     approved_count = base.filter(SR.status == "APPROVED").count()
 
-    total_refunded_month = db.query(
+    total_refunded_month = base.with_entities(
         func.coalesce(func.sum(SR.total_refunded), 0)
     ).filter(
-        SR.organization_id == org_id,
         SR.status == "APPROVED",
         cast(SR.created_at, Date) >= month_start,
     ).scalar()
 
     # Tasa de devolución: devoluciones aprobadas este mes / ventas este mes
     sales_count = db.query(func.count(SalesDocument.id)).filter(
-        SalesDocument.organization_id == org_id,
+        *ventas_f,
         SalesDocument.status == DocumentStatus.PAID,
         cast(SalesDocument.created_at, Date) >= month_start,
     ).scalar() or 0
@@ -59,8 +86,8 @@ def get_returns_stats(
         "returns_month": returns_month,
     }
 
-@router.post("", response_model=SaleReturn, include_in_schema=False)
-@router.post("/", response_model=SaleReturn)
+@router.post("", response_model=SaleReturn, include_in_schema=False, dependencies=[Depends(require_rol_de_caja)])
+@router.post("/", response_model=SaleReturn, dependencies=[Depends(require_rol_de_caja)])
 def create_new_return(
     return_in: SaleReturnCreate,
     db: Session = Depends(get_db),
@@ -243,7 +270,7 @@ def piezas_devolvibles(
     }
 
 
-@router.post("/{return_id}/autorizar", response_model=SaleReturn)
+@router.post("/{return_id}/autorizar", response_model=SaleReturn, dependencies=[Depends(require_rol_de_caja)])
 def autorizar_con_pin(
     return_id: str,
     cuerpo: AutorizarConPin,
@@ -256,16 +283,12 @@ def autorizar_con_pin(
     (el mismo PIN de supervisor de la reimpresión, con su mismo límite de
     intentos). Queda aprobada a nombre del gerente; el efectivo sale del turno
     de la caja que la registró."""
-    from app.models.returns import SaleReturn as SRModel
-    from app.routers.sales import _is_hq_role
     from app.services import devoluciones as dev
     from app.services.reprint_auth import (
         bloqueo_restante, limpiar_intentos, registrar_intento_fallido, verificar_pin_supervisor,
     )
 
-    existente = db.query(SRModel).filter(SRModel.id == return_id, SRModel.organization_id == org_id).first()
-    if not existente or (not _is_hq_role(current_user) and existente.branch_id != current_user.branch_id):
-        raise HTTPException(status_code=404, detail="Devolución no encontrada")
+    existente = _devolucion_visible(db, return_id, org_id, current_user)
     if existente.status != "PENDING":
         raise HTTPException(status_code=400, detail="La devolución ya no está pendiente.")
 
@@ -276,6 +299,11 @@ def autorizar_con_pin(
             detail=f"Demasiados intentos fallidos. Intenta de nuevo en {restante} segundos.",
         )
     supervisor = verificar_pin_supervisor(db, org_id, cuerpo.pin, branch_id=existente.branch_id)
+    # El PIN de un gerente solo autoriza devoluciones de SU sucursal (hueco 21);
+    # el de dueño/administrador, de cualquiera. Para quien teclea es un PIN
+    # incorrecto más: no se revela que coincidió con alguien de otra tienda.
+    if supervisor is not None and not _es_oficina(supervisor) and supervisor.branch_id != existente.branch_id:
+        supervisor = None
     if not supervisor:
         registrar_intento_fallido(org_id, current_user.id)
         raise HTTPException(status_code=403, detail={"code": "PIN_INCORRECTO", "message": "PIN incorrecto"})
@@ -335,8 +363,9 @@ def list_returns(
 ):
     """Lista devoluciones de la organización. Fechas en día de México (una sola
     fecha = ese día); sin fechas, todo el historial (la pantalla pondrá el rango
-    en la Fase 3). Ámbito: roles de oficina ven toda la org o la sucursal
-    pedida; los demás la suya."""
+    en la Fase 3). Ámbito: dueño, administrador y superadmin ven toda la org o
+    la sucursal pedida; gerente, caja y los demás, solo la suya aunque pidan
+    otra (hueco 21)."""
     from app.models.returns import SaleReturn, SaleReturnItem
     from sqlalchemy.orm import joinedload, selectinload
     from app.services import metricas_ventas as mv
@@ -349,7 +378,10 @@ def list_returns(
         selectinload(SaleReturn.items).joinedload(SaleReturnItem.variant)
     ).filter(SaleReturn.organization_id == org_id)
 
-    ambito = mv.resolver_ambito(current_user, org_id, branch_id)
+    if _es_oficina(current_user):
+        ambito = mv.resolver_ambito(current_user, org_id, branch_id)
+    else:
+        ambito = mv.ambito_sin_eleccion(current_user, org_id)
     if not ambito.toda_la_org:
         query = query.filter(SaleReturn.branch_id == ambito.branch_id)
 
@@ -378,17 +410,13 @@ def get_return_by_id(
 ):
     from app.models.returns import SaleReturn, SaleReturnItem
     from sqlalchemy.orm import joinedload, selectinload
-    db_return = db.query(SaleReturn).options(
+    return _devolucion_visible(db, return_id, org_id, current_user, query=db.query(SaleReturn).options(
         joinedload(SaleReturn.sale),
         joinedload(SaleReturn.user),
         joinedload(SaleReturn.branch),
         joinedload(SaleReturn.supervisor),
         selectinload(SaleReturn.items).joinedload(SaleReturnItem.variant)
-    ).filter(SaleReturn.id == return_id, SaleReturn.organization_id == org_id).first()
-
-    if not db_return:
-        raise HTTPException(status_code=404, detail="Devolución no encontrada")
-    return db_return
+    ))
 
 @router.post("/{return_id}/approve", response_model=SaleReturn)
 def approve_return_endpoint(
@@ -401,14 +429,9 @@ def approve_return_endpoint(
     if str(current_user.role.value) not in ["ADMINISTRADOR", "DUEÑO", "GERENTE"]:
         raise HTTPException(status_code=403, detail="No tienes permisos para aprobar devoluciones")
 
-    # Verify the return belongs to the current org before acting on it
-    from app.models.returns import SaleReturn as SRModel
-    existing = db.query(SRModel).filter(
-        SRModel.id == return_id,
-        SRModel.organization_id == org_id
-    ).first()
-    if not existing:
-        raise HTTPException(status_code=404, detail="Devolución no encontrada")
+    # De la organización y, para el gerente, de su sucursal (hueco 21): una
+    # devolución de otra tienda responde 404, igual que si no existiera.
+    _devolucion_visible(db, return_id, org_id, current_user)
 
     try:
         return crud_returns.approve_return(
@@ -431,13 +454,7 @@ def reject_return_endpoint(
     if str(current_user.role.value) not in ["ADMINISTRADOR", "DUEÑO", "GERENTE"]:
         raise HTTPException(status_code=403, detail="No tienes permisos para rechazar devoluciones")
 
-    from app.models.returns import SaleReturn as SRModel
-    existing = db.query(SRModel).filter(
-        SRModel.id == return_id,
-        SRModel.organization_id == org_id
-    ).first()
-    if not existing:
-        raise HTTPException(status_code=404, detail="Devolución no encontrada")
+    _devolucion_visible(db, return_id, org_id, current_user)
 
     try:
         return crud_returns.reject_return(

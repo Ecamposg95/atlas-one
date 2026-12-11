@@ -13,6 +13,7 @@ from app.models import (
 )
 from app.schemas.sales import SaleCreate, SaleRead, QuoteDetailRead
 from app.core.security import get_current_user
+from app.core.security import require_rol_de_caja
 from app.models import User
 from app.core.tenant_context import get_current_active_organization
 from app.crud.products import get_variant_if_visible
@@ -409,7 +410,7 @@ def get_quote_pdf_file(
         headers={"Content-Disposition": f"attachment; filename={quote.doc_type}_{quote.folio}.pdf"}
     )
 
-@router.post("/{quote_id}/convert-to-sale")
+@router.post("/{quote_id}/convert-to-sale", dependencies=[Depends(require_rol_de_caja)])
 def convert_quote_to_sale(
     quote_id: str,
     payment_method: str,

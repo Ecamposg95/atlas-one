@@ -41,7 +41,7 @@ from app.modules.products.schemas import (
     PbsCloneRequest, PbsCloneResponse,
 )
 
-from ._shared import variante_principal
+from ._shared import exigir_rol_de_catalogo, variante_principal
 
 logger = logging.getLogger(__name__)
 
@@ -476,7 +476,7 @@ def patch_variant_branch_status(
       so CAJERO/GERENTE can toggle their own PBS even if POS is currently
       disabled.
     - ADMIN/DUEÑO: must pass `?branch_id=N`. 400 if missing.
-    - CAJERO/GERENTE/VENDEDOR/SOPORTE_OPERATIVO: forced to `user.branch_id`.
+    - CAJERO/GERENTE: forced to `user.branch_id`.
       403 if they pass a different branch_id.
 
     Body: only fields in `model_fields_set` are applied (partial update).
@@ -484,7 +484,11 @@ def patch_variant_branch_status(
     Side-effects:
     - Emits one `PBS_UPDATE` `PlatformAuditLog` entry per changed field,
       with payload `{field, old, new, variant_id, branch_id}`.
+
+    Solo roles de catálogo (`exigir_rol_de_catalogo`): el body trae precio de
+    la sucursal y disponibilidad en el POS; VENDEDOR y SOPORTE_OPERATIVO, 403.
     """
+    exigir_rol_de_catalogo(current_user, "editar productos")
     variant = get_variant_if_visible(
         db, current_user, org_id,
         variant_id=variant_id,

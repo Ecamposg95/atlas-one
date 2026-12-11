@@ -54,6 +54,7 @@ def _safe_sale_items(doc) -> "List[Dict[str, Any]]":
 from app.models.returns import SaleReturn, SaleReturnItem
 from app.schemas.sales import SaleCreate, SaleRead
 from app.core.security import get_current_user
+from app.core.security import require_rol_de_caja
 # --- NUEVA IMPORTACIÓN PARA FOLIOS ---
 from app.utils.folios import get_next_folio
 from app.core.events import EventBus, SalesDocumentCreated # [NEW] Event Bus Integration
@@ -502,8 +503,8 @@ def buscar_productos_vendidos(
     return list(por_producto.values())
 
 
-@router.post("", response_model=Dict[str, Any], include_in_schema=False)
-@router.post("/", response_model=Dict[str, Any])
+@router.post("", response_model=Dict[str, Any], include_in_schema=False, dependencies=[Depends(require_rol_de_caja)])
+@router.post("/", response_model=Dict[str, Any], dependencies=[Depends(require_rol_de_caja)])
 def create_sale(
     sale_in: SaleCreate,
     db: Session = Depends(get_db),
@@ -1776,7 +1777,7 @@ def get_sale_print_view(
 # --------------------------------------------------------------------------
 # 7. CANCELAR VENTA (ANULACIÓN)
 # --------------------------------------------------------------------------
-@router.delete("/{sale_id}")
+@router.delete("/{sale_id}", dependencies=[Depends(require_rol_de_caja)])
 def cancel_sale(
     sale_id: str,
     reason: str = "Cancelación directa",

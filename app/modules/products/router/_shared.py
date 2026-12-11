@@ -70,6 +70,16 @@ from app.modules.products.services.comun import (  # noqa: E402
 )
 
 
+def exigir_rol_de_catalogo(current_user: User, accion: str) -> None:
+    """403 si el rol no da de alta ni edita catálogo (hueco 22 de docs/RBAC.md).
+
+    Mismo conjunto que borrar/editar producto (`PRODUCT_ADVANCED_ROLES`). El
+    VENDEDOR consulta productos (su pantalla es de solo lectura) y solo sube
+    fotos (`ROLES_FOTOS`); SOPORTE_OPERATIVO, solo consulta."""
+    if current_user.role not in _PRODUCT_ADVANCED_ROLES:
+        raise HTTPException(status_code=403, detail=f"Tu rol no puede {accion}.")
+
+
 
 def aplanar_sale_name(p_read: ProductRead, p: Product) -> None:
     """Llena `sale_name` en el producto y en cada variante leida.
