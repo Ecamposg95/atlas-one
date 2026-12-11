@@ -10,6 +10,10 @@ from decimal import Decimal
 from conftest import _make_product
 from app.models.products import PackagingUnit, Product, ProductPrice, ProductVariant
 from app.services.barcodes import es_codigo_interno
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def _h(auth, org):
@@ -66,7 +70,9 @@ class TestDuplicar:
         assert r.status_code == 409, r.text
         assert db.query(Product).filter(Product.name == "Vacía (copia)").count() == 0
 
-    def test_cajero_sin_modulo_catalog_es_403(self, client, org, products_setup, auth_cajero_a):
+    def test_cajero_sin_modulo_catalog_es_403(self, client, db, org, products_setup, auth_cajero_a):
+        from tests.conftest import apagar_modulos
+        apagar_modulos(db, org, "catalog")
         product, _ = products_setup["product_a"]
         r = client.post(f"/api/products/{product.id}/duplicate", headers=_h(auth_cajero_a, org))
         assert r.status_code == 403, r.text

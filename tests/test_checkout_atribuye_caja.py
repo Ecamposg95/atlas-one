@@ -21,6 +21,10 @@ from decimal import Decimal
 from app.models.cash import CashSession
 from app.models.modules import Module, OrganizationModule
 from app.models.sales import DocumentStatus, Payment, SalesDocument
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def _habilitar_pos(db, org):

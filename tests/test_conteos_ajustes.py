@@ -10,6 +10,9 @@ from app.models.products import Department, Product, ProductVariant
 from app.modules.conteos import services
 from app.modules.conteos.models import ABIERTO, InventoryCount
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _prenda(db, org, branch, *, name, sku, barcode, depto, stock):
     p = Product(name=name, organization_id=org.id, is_active=True, department_id=depto.id)

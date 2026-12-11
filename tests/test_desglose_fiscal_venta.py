@@ -7,6 +7,10 @@ from decimal import Decimal
 
 from app.models.sales import SalesDocument, SalesLineItem
 from tests.test_iva_sale_integration import _abrir_caja, _documento, _producto
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 D = Decimal
 

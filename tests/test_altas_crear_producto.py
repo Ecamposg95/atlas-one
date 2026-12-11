@@ -6,6 +6,10 @@ from decimal import Decimal
 from conftest import _make_product
 from app.models.inventory import StockOnHand
 from app.models.products import PackagingUnit, ProductBranchStatus, ProductPrice, ProductVariant
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def _h(auth, org):
@@ -100,7 +104,9 @@ class TestValidacionesNuevas:
 
 
 class TestModuloCatalogo:
-    def test_cajero_sin_modulo_catalog_es_403(self, client, org, cajero_a, auth_cajero_a):
+    def test_cajero_sin_modulo_catalog_es_403(self, client, db, org, cajero_a, auth_cajero_a):
+        from tests.conftest import apagar_modulos
+        apagar_modulos(db, org, "catalog")
         r = client.post("/api/products/", json=_cuerpo("CAJ-1"), headers=_h(auth_cajero_a, org))
         assert r.status_code == 403, r.text
         assert "catalog" in r.json()["detail"]

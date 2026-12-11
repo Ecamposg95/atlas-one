@@ -6,11 +6,18 @@ import pytest
 from app.models.logistics import BoxType, ContainerType
 from app.modules.tenants.models import Branch, BranchType, Organization
 from app.modules.users.models import Role
-from tests.conftest import _auth_header, _make_user
+from tests.conftest import _auth_header, _make_user, encender_modulos
+
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5): las dos
+# organizaciones traen logística encendida.
+@pytest.fixture(autouse=True)
+def _logistica(client, db, org):
+    encender_modulos(db, org, "logistics")
 
 
 @pytest.fixture()
-def auth_otra_org(db):
+def auth_otra_org(client, db):
     o = Organization(name="Otra Org", status="ACTIVE")
     db.add(o)
     db.flush()
@@ -18,6 +25,7 @@ def auth_otra_org(db):
     db.add(b)
     db.flush()
     u = _make_user(db, o, b, "admin_otra", Role.ADMINISTRADOR)
+    encender_modulos(db, o, "logistics")
     return _auth_header(u)
 
 

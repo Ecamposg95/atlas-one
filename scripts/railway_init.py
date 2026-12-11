@@ -142,6 +142,10 @@ COLUMN_MIGRATIONS = [
     ("organization", "slug", "ALTER TABLE organization ADD COLUMN slug VARCHAR(64);"),
     # Preset deprecation 2026-06-09 — hide legacy presets from selectors
     ("industry_presets", "is_deprecated", "ALTER TABLE industry_presets ADD COLUMN is_deprecated BOOLEAN NOT NULL DEFAULT FALSE;"),
+    # Hueco 23 (2026-12-11): un preset editado desde la plataforma ya no lo pisa
+    # el seed de cada deploy. FALSE para las filas existentes: hasta hoy el seed
+    # las reescribía en cada deploy, así que todas son copia fiel del código.
+    ("industry_presets", "editado_en_plataforma", "ALTER TABLE industry_presets ADD COLUMN editado_en_plataforma BOOLEAN NOT NULL DEFAULT FALSE;"),
     # Gastro 2026-07-09 — propina cobrada y atribución al mesero (ventas por mesero)
     # Idempotencia del checkout. Hasta 2026-11-24 solo la creaba
     # `scripts/migrate_add_sales_client_uuid.py`, a mano.

@@ -22,6 +22,10 @@ from app.modules.customers import router as customers_router
 from app.modules.customers import services as customers_services
 from app.modules.customers.models import Customer
 from app.routers import sales as sales_router
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def _sin_espacios(fn) -> str:
@@ -99,7 +103,8 @@ def test_los_demas_escritores_del_saldo_tambien_lo_bloquean():
 def _venta_fiada(client, db, org, branch, user, headers, variant):
     if db.query(Module).filter(Module.key == "pos").first() is None:
         db.add(Module(key="pos", name="Punto de venta")); db.flush()
-    db.add(OrganizationModule(organization_id=org.id, module_key="pos", is_enabled=True))
+    if db.query(OrganizationModule).filter_by(organization_id=org.id, module_key="pos").first() is None:
+        db.add(OrganizationModule(organization_id=org.id, module_key="pos", is_enabled=True))
     db.add(CashSession(user_id=user.id, branch_id=branch.id, organization_id=org.id,
                        opening_balance=Decimal("0"), status="OPEN"))
     cliente = Customer(name="Cliente fiado", organization_id=org.id, has_credit=True,

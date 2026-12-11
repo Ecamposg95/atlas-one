@@ -15,8 +15,8 @@ from app.models.sales import DocumentStatus, SalesDocument
 
 def _habilitar_modulo(db, org, key):
     """El router de cotizaciones exige el modulo `quotes` habilitado (gate a
-    nivel de router, ver app/routers/quotes.py:24). CAJERO no tiene el bypass
-    de ADMINISTRADOR/DUEÑO, asi que sin esto el POST devuelve 403 antes de
+    nivel de router, ver app/routers/quotes.py:24). Ningun rol de la
+    organizacion lo salta (2026-12-11), asi que sin esto el POST devuelve 403 antes de
     llegar al guard de caja que estas pruebas verifican."""
     if db.query(Module).filter(Module.key == key).first() is None:
         db.add(Module(key=key, name=key)); db.flush()

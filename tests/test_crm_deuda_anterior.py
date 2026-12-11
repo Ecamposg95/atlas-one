@@ -13,6 +13,10 @@ from app.modules.customers.services import antiguedad_por_cargo, asientos_del_cl
 from app.pos_printer import PosPrinter
 from app.services import metricas_ventas as mv
 from tests.cobranza_helpers import _cliente, _escenario, _fiar
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def _hoy_mx() -> date:

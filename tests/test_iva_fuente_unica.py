@@ -28,6 +28,9 @@ from app.services.desglose_fiscal import discrepancia_iva, iva_efectivo
 from app.services.tax import compute_line_tax, quantize_amount, quantize_totals
 from tests.test_iva_sale_integration import _abrir_caja, _documento, _producto
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 D = Decimal
 
 

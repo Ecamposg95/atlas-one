@@ -21,6 +21,8 @@ class IndustryPresetUpdate(BaseModel):
 
 class IndustryPresetRead(IndustryPresetBase):
     id: int
+    # True = lo editó la plataforma y el seed del deploy ya no lo toca.
+    editado_en_plataforma: bool = False
 
     class Config:
         from_attributes = True

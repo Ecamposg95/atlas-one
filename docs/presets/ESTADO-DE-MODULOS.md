@@ -20,6 +20,9 @@ vende y no está construido se oculta hasta que exista.**
 Ocultar es **solo de interfaz**: `organization_modules` no se toca, `require_module` no
 cambió y la plataforma puede seguir encendiendo cualquier módulo. Una organización que
 ya tenía encendido un módulo no disponible lo conserva encendido; solo deja de verlo.
+Una excepción (2026-12-11, hueco 23 de `docs/RBAC.md`): **aplicar un preset**
+(`apply_industry_preset`) solo enciende lo `disponible`; lo `en_construccion` u `oculto` que
+traiga el preset se queda como esté y, si se quiere, la plataforma lo enciende a mano.
 
 > La columna `modules.status` (STABLE/BETA) **no es confiable**: marca STABLE a
 > `promotions`, `workshops`, `manufacturing` e `invoicing` (seed de arranque), que no

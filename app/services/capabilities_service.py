@@ -115,7 +115,22 @@ def apply_industry_preset(db: Session, org_id: int, industry_type: IndustryType)
             "apply_industry_preset: skipping %d unknown module key(s) for org=%s industry=%s: %s",
             len(skipped), org_id, industry_type.value, sorted(set(skipped)),
         )
-    accepted = [k for k in preset_modules if k in valid_keys]
+    # Un preset solo enciende lo construido (hueco 23 de docs/RBAC.md,
+    # 2026-12-11). Lo `oculto` es cascarón o no existe; lo `en_construccion`
+    # tiene la mitad y la interfaz lo esconde, así que encenderlo por preset
+    # solo abriría endpoints que nadie ve. Ambos se quedan como estén: si la
+    # plataforma ya los había encendido a mano, siguen encendidos (el preset
+    # nunca apaga), y para encenderlos hay que hacerlo explícito desde
+    # /platform/organizations/{id} (módulo por módulo).
+    from app.services.estado_modulos import esta_disponible
+
+    no_construidos = sorted({k for k in preset_modules if k in valid_keys and not esta_disponible(k)})
+    if no_construidos:
+        logger.info(
+            "apply_industry_preset: org=%s industry=%s no enciende %s (no disponibles)",
+            org_id, industry_type.value, no_construidos,
+        )
+    accepted = [k for k in preset_modules if k in valid_keys and esta_disponible(k)]
 
     for module_all in accepted:
         org_mod = db.query(OrganizationModule).filter(

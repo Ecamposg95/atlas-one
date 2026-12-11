@@ -21,6 +21,10 @@ from decimal import Decimal
 from app.models.cash import CashSession
 from app.models.sales import DocumentStatus, Payment, SalesDocument
 from app.modules.customers.models import Customer
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def _abrir_caja(db, org, branch, user):

@@ -25,6 +25,9 @@ from app.models.products import (
 from app.models.inventory import StockOnHand
 from app.core.security import get_password_hash, create_access_token
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _auth(user):
     return {"Authorization": f"Bearer {create_access_token({'sub': user.username})}"}
