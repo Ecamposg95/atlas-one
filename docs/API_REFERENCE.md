@@ -403,8 +403,8 @@ CRUD `/stations`, `/routes` (dept→estación) · `POST /tickets` (fire) · `GET
 
 ---
 
-## Platform (SaaS) · `/api/platform/*` — todo `[SUPERADMIN o SUPPORT]`
-16 sub-routers (`app/routers/platform/`), montados con guard `require_platform_admin` a nivel router. Ops destructivas revalidan SUPERADMIN en el handler.
+## Platform (SaaS) · `/api/platform/*` — lectura `[SUPERADMIN o SUPPORT]`, escritura `[SUPERADMIN]`
+16 sub-routers (`app/routers/platform/`), montados con `require_platform_admin` + `support_solo_lectura` a nivel router (`app/modules/platform/dependencies.py`). Desde 2026-12-11 (hueco 10 de `RBAC.md` §5) **SUPPORT es de solo lectura**: cualquier POST/PUT/PATCH/DELETE del paquete le responde 403, salvo `POST /impersonate` y `/impersonate/exit` (auditados). `set-support-context`/`clear-support-context` (`app/main.py`) siguen abiertos a SUPPORT. Además, crear/editar/archivar/desarchivar/suspender/activar organización, `industry`, `apply-preset`, `reset-preset`, `modules/{key}` y `GET /audit/logs` llevan `require_superadmin` en el handler. La suscripción (`app/modules/suscripciones/`) tiene su propio gating (abajo).
 
 | Sub-router | Prefijo | Qué gestiona |
 |---|---|---|
@@ -425,10 +425,10 @@ CRUD `/stations`, `/routes` (dept→estación) · `POST /tickets` (fire) · `GET
 | api_keys | /api-keys | API keys server-to-server (SHA-256, secreto una vez) |
 | health | /health/matrix | Salud por tenant (score, última venta, revenue) |
 | reports | /reports/* | Reportería cross-tenant + export CSV streaming |
-| audit | /audit/logs | Bitácora de acciones del superadmin |
+| audit | /audit/logs | Bitácora de acciones del personal de plataforma `[SUPERADMIN]`. Incluye `TENANT_WRITE_AS_PLATFORM`: cada escritura de un SUPERADMIN en una organización donde no es miembro (payload `{metodo, ruta, path, status, via: header\|cookie}`) |
 | impersonation | /impersonate[/exit] | ⚠️ **Stub**: audita pero no emite JWT scoped |
 
-- `PUT /api/platform/organizations/{id}` acepta `perfil_ui` (`auto`\|`basico`\|`completo`, 422 si es otro); el `PUT /api/organization/` de tenant lo descarta como a `plan`. `OrganizationRead` expone `perfil_ui` y `umbral_poca_existencia` (este sí lo guarda la dueña).
+- `PUT /api/platform/organizations/{id}` es solo de SUPERADMIN (antes SUPPORT editaba todo menos `plan`). Acepta `perfil_ui` (`auto`\|`basico`\|`completo`, 422 si es otro); el `PUT /api/organization/` de tenant lo descarta como a `plan`. `OrganizationRead` expone `perfil_ui` y `umbral_poca_existencia` (este sí lo guarda la dueña).
 
 ### Suscripciones · `/api/platform/suscripciones` y `/api/suscripcion` (megaplan F3)
 Lo que **Atlas le cobra a cada tienda**. No es CRM Cobranza (`/api/customers/…`, crédito de la tienda a sus clientes). Módulo `app/modules/suscripciones/`, montado aparte en `app/main.py` con `require_platform_admin`. Primera versión de **registro manual**: sin pasarela, sin CFDI y sin suspensión automática; `suspendida` es informativa y **no bloquea ningún acceso**. Importes como cadena decimal (`"499.00"`). Toda escritura deja fila en `platform_audit_log` (`entity_type = SUSCRIPCION`, `entity_id` = id de la organización; acciones `SUSCRIPCION_ALTA`, `_EDICION`, `_CAMBIO_PLAN`, `_CARGO`, `_PAGO`, `_CARGO_CANCELADO`). Tablas en [`DATA_MODEL.md`](DATA_MODEL.md). Plan: `docs/superpowers/plans/2026-11-24-f3-cobro-de-suscripciones.md`.

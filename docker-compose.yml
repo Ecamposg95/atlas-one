@@ -23,6 +23,9 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://postgres:toor@db:5432/railway
+      # Con Postgres la app se cree en producción y exige SECRET_KEY
+      # (app/core/security/config.py); este stack es de desarrollo.
+      ATLAS_ENTORNO: desarrollo
     ports:
       - "8000:8000"
     depends_on:

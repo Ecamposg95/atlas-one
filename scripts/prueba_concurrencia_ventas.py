@@ -28,6 +28,7 @@ Como correrlo (red y contenedor propios; se borran al terminar):
         -e POSTGRES_PASSWORD=x postgres:17
     docker run --rm --network atlas-conc -v "$PWD":/w -w /w \
         -e DATABASE_URL=postgresql://postgres:x@atlas-conc-pg:5432/postgres \
+        -e ATLAS_ENTORNO=pruebas \
         -e ALLOWED_HOSTS=testserver atlas-one-backend:latest \
         sh -c "pip install -q httpx && python scripts/railway_init.py \
                && python scripts/prueba_concurrencia_ventas.py --base-desechable"
