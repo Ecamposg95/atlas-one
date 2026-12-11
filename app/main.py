@@ -265,6 +265,8 @@ from app.modules.bar.router          import router as bar_router
 from app.modules.kitchen.router      import router as kitchen_router
 # Etiquetas (2026-09-22) — ZPL para la Zebra; el agente local imprime
 from app.modules.labels.router       import router as labels_router
+# Centro de impresión (2026-12-11) — impresoras y papel por computadora
+from app.modules.impresion.router    import router as impresion_router
 # Conteo físico con escáner (2026-10-22) — sesiones por departamento, solo reporte
 from app.modules.conteos.router      import router as conteos_router
 from app.modules.bodegas.router      import router as bodegas_router
@@ -293,6 +295,7 @@ app.include_router(tables_router,       prefix="/api/tables",       tags=["Mesas
 app.include_router(bar_router,          prefix="/api/bar",          tags=["Bar líquido"])
 app.include_router(kitchen_router,      prefix="/api/kitchen",      tags=["Cocina / KDS"])
 app.include_router(labels_router,       prefix="/api/labels",       tags=["Etiquetas"])
+app.include_router(impresion_router,    prefix="/api/impresion",    tags=["Impresión"])
 app.include_router(conteos_router,      prefix="/api/inventory/counts", tags=["Conteos"])
 app.include_router(bodegas_router,      prefix="/api/bodegas",      tags=["Bodegas"])
 app.include_router(cargas_router,       prefix="/api/cargas",       tags=["Cargas de mercancía"])

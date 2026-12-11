@@ -11,6 +11,8 @@ from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
+from app.modules.impresion.schemas import PapelEtiqueta
+
 # Topes del lote. `MAX_COPIAS` es por renglón (un error de dedo no vacía el
 # rollo); `MAX_ETIQUETAS` es del trabajo entero.
 MAX_COPIAS = 99
@@ -67,6 +69,9 @@ class PreviewRequest(BaseModel):
     size: Optional[str] = None
     color: Optional[str] = None
     formato: Formato = "51x25"
+    # Papel explícito (la pantalla de configuración lo manda sin guardar aún).
+    # Manda sobre el de la computadora y sobre `formato`.
+    papel: Optional[PapelEtiqueta] = None
 
 
 class TextElement(BaseModel):
@@ -92,7 +97,11 @@ class BarcodeElement(BaseModel):
 
 
 class PreviewResponse(BaseModel):
-    formato: Formato = "51x25"
+    # Plantilla validada que se usó ("51x25" | "51x51") o None si el diseño es
+    # el flexible.
+    formato: Optional[str] = None
+    papel: PapelEtiqueta
+    descripcion: str
     width: int
     height: int
     kind: str
@@ -109,6 +118,14 @@ class JobItem(BaseModel):
 class JobRequest(BaseModel):
     items: List[JobItem] = Field(min_length=1)
     formato: Formato = "51x25"
+    papel: Optional[PapelEtiqueta] = None
+
+
+class CalibracionRequest(BaseModel):
+    """Herramientas para ajustar la Zebra desde la pantalla, sin terminal."""
+
+    herramienta: Literal["prueba", "alineacion", "guardar_en_impresora"]
+    papel: Optional[PapelEtiqueta] = None
 
 
 class SkippedItem(BaseModel):
