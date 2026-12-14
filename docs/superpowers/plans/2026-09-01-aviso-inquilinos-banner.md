@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI · SQLAlchemy · pytest · React 18 + TypeScript · Vite · Zustand · axios
 
-**Spec:** `docs/superpowers/specs/2026-09-01-atlas-one-migracion-ionos-design.md`
+**Spec:** `atlas-infra: apps/atlas-one/historia/2026-09-01-atlas-one-migracion-ionos-design.md`
 
 ## Global Constraints
 
@@ -487,7 +487,7 @@ Con acceso remoto a la PC de Kaory, confirmar que la franja aparece, que se pued
 
 - [ ] **Step 8: Registrar el despliegue**
 
-Anotar fecha, hora y el identificador del despliegue en `docs/infra/deployment-map.md`, en la bitácora de despliegues a producción.
+Anotar fecha, hora y el identificador del despliegue en `docs/infra/README.md`, en la bitácora de despliegues a producción.
 
 ---
 
