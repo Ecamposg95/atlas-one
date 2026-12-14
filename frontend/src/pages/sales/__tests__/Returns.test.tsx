@@ -59,7 +59,7 @@ describe('Devoluciones (/returns, fusión de HQReturns)', () => {
     expect(list).not.toHaveBeenCalled()
   })
 
-  it('el gerente ve la bandeja sin selector pero con columna Sucursal (recibe toda la org): pendientes sin fechas, historial en 30 días, estados en español, y aprueba', async () => {
+  it('el gerente ve la bandeja sin selector ni columna Sucursal (desde 2026-12-11 /returns/ solo le da la suya, hueco 21): pendientes sin fechas, historial en 30 días, estados en español, y aprueba', async () => {
     usuario('GERENTE', 1)
     pintar()
     await screen.findByText('DEV-000001')
@@ -67,8 +67,8 @@ describe('Devoluciones (/returns, fusión de HQReturns)', () => {
     expect(list).toHaveBeenCalledWith({ status: 'PENDING', limit: 200 })
     expect(list).toHaveBeenCalledWith({ start_date: r30.inicio, end_date: r30.fin, limit: 200 })
     expect(screen.queryByLabelText('Sucursal')).toBeNull()
-    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toContain('Sucursal')
-    expect(screen.getByText('Roma')).toBeTruthy()
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).not.toContain('Sucursal')
+    expect(screen.queryByText('Roma')).toBeNull()
     expect(screen.getByText('Por aprobar')).toBeTruthy()
     fireEvent.click(screen.getByLabelText('Ver detalle de DEV-000001'))
     const dialogo = await screen.findByRole('dialog')
