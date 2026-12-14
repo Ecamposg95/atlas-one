@@ -4,8 +4,8 @@
 > Railway como destino de producción — ver [`RAILWAY_DEPLOY.md`](../RAILWAY_DEPLOY.md)
 > para la guía histórica (ya no aplica).
 
-**Producción = `https://app.atlasone.com.mx`, en el VPS IONOS (`atlas-prod-01`,
-`74.208.190.44`). Cada push a `main` la reconstruye y la reemplaza automáticamente.**
+**Producción = `https://app.atlasone.com.mx`, en el VPS IONOS (`atlas-prod-01`).
+Cada push a `main` la reconstruye y la reemplaza automáticamente.**
 No hay rama `staging`: `main` es tronco único (ver
 [`branching-strategy.md`](branching-strategy.md)).
 
@@ -52,7 +52,7 @@ tomaba y el contenedor seguía con la imagen vieja sin avisar.
 `/srv/wms/actual`. No reinicia nada. Un push que solo toca archivos de WMS
 (`frontend/wms/`, `frontend/src/wms/`, `frontend/vite.wms.config.ts`) **no**
 ejecuta `deploy-ionos` (job `cambios`). Montaje del servidor y medición del
-corte de la app (9–14 s por despliegue): [`docs/infra/wms-subdominio.md`](infra/wms-subdominio.md).
+corte de la app (9–14 s por despliegue): [`docs/infra/README.md`](infra/README.md).
 
 ## 2. La imagen
 
@@ -118,8 +118,8 @@ preferida porque deja rastro en el historial y corre las pruebas antes de recons
 
 `atlas-prod-01` aloja más de una app detrás de Caddy (TLS automático). Detalle completo,
 credenciales de acceso y mantenimiento en
-[`infra/ionos-vps.md`](infra/ionos-vps.md). Mapa de qué corre en cada dominio en
-[`infra/deployment-map.md`](infra/deployment-map.md).
+[`infra/README.md`](infra/README.md). Mapa de qué corre en cada dominio en
+[`infra/README.md`](infra/README.md).
 
 ## 6. Variables de entorno en producción
 
@@ -127,7 +127,7 @@ Igual que antes (ver tabla completa en [`RAILWAY_DEPLOY.md §3`](../RAILWAY_DEPL
 sigue siendo la referencia del significado de cada variable, solo cambió dónde se
 capturan: hoy en el `env_file:` del `docker-compose.yml` del servidor, no en el panel de
 Railway). Igual que en Railway, `SECRET_KEY` es la que más importa asegurar — ver la
-nota de seguridad en `docs/infra/deployment-map.md`.
+nota de seguridad en `docs/infra/README.md`.
 
 ### `COOKIE_SECURE` (opcional)
 
@@ -182,4 +182,4 @@ las instala sola; no hay paso manual. Tras desplegar, `railway_init.py` crea las
   `railway.json`, este `Dockerfile`) por un cambio cosmético.
 - `nixpacks.toml`/`railway.json`/`Procfile` siguen en el repo, de reserva, por si algún
   día se vuelve a desplegar algo en Railway (p. ej. `rmazh`, que sigue ahí — ver
-  `docs/infra/deployment-map.md`).
+  `docs/infra/README.md`).

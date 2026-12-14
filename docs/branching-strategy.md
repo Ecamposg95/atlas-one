@@ -62,7 +62,7 @@ colchón.
 | `main` | VPS IONOS `atlas-prod-01` (`app.atlasone.com.mx`) — **cliente real cobrando** | Postgres 18 en el VPS | `Dockerfile` (multi-stage), CI/CD por GitHub Actions |
 
 Detalle completo del pipeline en [`DEPLOY.md`](DEPLOY.md). Mapa de qué corre en cada
-dominio del VPS en [`infra/deployment-map.md`](./infra/deployment-map.md).
+dominio del VPS en [`infra/README.md`](./infra/README.md).
 
 ## Deuda abierta
 
@@ -72,4 +72,4 @@ dominio del VPS en [`infra/deployment-map.md`](./infra/deployment-map.md).
 - [x] Destino de `origin/staging` — borrada del remoto; su historial está en `main`.
 - [x] Proyecto de Railway de Atlas One (`atlas-bos`) — ya no existe en la cuenta al
       2026-11-18. `Rmazh POS` sigue ahí, fuera de alcance de este repo — ver
-      `docs/infra/deployment-map.md`.
+      `docs/infra/README.md`.

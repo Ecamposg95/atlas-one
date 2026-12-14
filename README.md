@@ -37,7 +37,7 @@ de integración.
   producción (a diferencia del esquema anterior con Railway)
 
 Detalle completo en [`docs/DEPLOY.md`](docs/DEPLOY.md) y
-[`docs/infra/deployment-map.md`](docs/infra/deployment-map.md).
+[`docs/infra/README.md`](docs/infra/README.md).
 
 ## 🌐 Dónde vive cada cosa
 
@@ -103,7 +103,7 @@ necesita variables `VITE_*` en build time.
 `SECRET_KEY`. Cuando Railway era producción, no definía la variable y los JWT de un
 negocio real se firmaban con un secreto público del repositorio. El VPS IONOS (destino
 actual, ver [`docs/DEPLOY.md`](docs/DEPLOY.md)) sí define un `SECRET_KEY` real — ver
-`docs/infra/deployment-map.md`. Verifica siempre que cualquier destino nuevo defina la
+`docs/infra/README.md`. Verifica siempre que cualquier destino nuevo defina la
 variable antes de recibir tráfico real.
 
 ---
@@ -130,8 +130,7 @@ Una sola base de código sirve a todos los verticales. Un **preset de industria*
 | Documento | Contenido |
 |---|---|
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | Despliegue a producción — CI/CD (GitHub Actions) al VPS IONOS |
-| [`docs/infra/deployment-map.md`](docs/infra/deployment-map.md) | Qué rama alimenta cada destino |
-| [`docs/infra/ionos-vps.md`](docs/infra/ionos-vps.md) | Runbook del VPS `atlas-prod-01` |
+| [`docs/infra/README.md`](docs/infra/README.md) | Dónde vive la documentación del servidor (repo privado `atlas-infra`) |
 | [`docs/branching-strategy.md`](docs/branching-strategy.md) | Ramas, reglas y convenciones |
 | [`RAILWAY_DEPLOY.md`](RAILWAY_DEPLOY.md) | Histórico — despliegue en Railway, ya no describe producción |
 

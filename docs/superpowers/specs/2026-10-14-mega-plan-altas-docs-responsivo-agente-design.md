@@ -498,7 +498,7 @@ bonito que nadie usa; el spec de SP6 no arranca sin esa lista.
 | `CLAUDE.md` | — | 73 tablas, 76 vistas, 16 sub-routers, "3 routers" |
 
 **Cloudinary** (activo en producción desde 2026-10-14, `app/utils/image_storage.py`) no aparece en
-ninguna referencia salvo `docs/infra/deployment-map.md`.
+ninguna referencia salvo `docs/infra/README.md`.
 
 **Decisiones:** una pasada al final, en un solo PR `docs:`, porque API_REFERENCE y
 FRONTEND_VIEWS cambian con todo lo anterior; conteos y claims se verifican con un script
