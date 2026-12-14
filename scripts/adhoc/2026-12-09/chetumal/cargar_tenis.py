@@ -47,7 +47,10 @@ MARCAS = {
     "DQ": "On Cloud", "LV": "Louis Vuitton", "NIKE": "Nike", "PUMA": "Puma",
     "VEJA": "Veja", "GOLDEN COOSE": "Golden Goose", "GGDB": "Golden Goose",
     "NEW B": "New Balance", "ASICS": "Asics", "ALO": "Alo", "SAMBA": "Adidas",
+    "ADIDAS": "Adidas", "UQ": "On Cloud",   # 2026-12-11: UQ es On Cloud, igual que DQ
 }
+# Renglones sin código de modelo: la tienda pidió generarlo (solo New Balance).
+GENERAR_MODELO = {"New Balance": "NB-S"}
 DEPARTAMENTO = "Tenis"
 PREFIJO_SKU = "CHT"
 
@@ -81,7 +84,7 @@ def leer_formato(ruta: str):
     renglones, incid = [], []
     for nfila, row in enumerate(ws.iter_rows(min_row=3, values_only=True), 3):
         row = list(row) + [None] * 16
-        modelo, marca_raw, color, tallas = _norm(row[1]), _norm(row[2]), _norm(row[3]), _norm(row[5])
+        modelo, marca_raw, color, tallas = _norm(row[1]), _norm(row[2]), _norm(row[3]), re.sub(r"-+", "-", _norm(row[5]))
         if not any([row[0], modelo, marca_raw]):
             continue
         conteo = {}
@@ -106,11 +109,16 @@ def leer_formato(ruta: str):
 def armar_filas(renglones, fotos: dict):
     """Renglones del FORMATO -> filas del upload (una por color+talla)."""
     filas, incid, foto_por_producto = OrderedDict(), [], {}
+    generados: dict[str, int] = defaultdict(int)
     for r in renglones:
         et = f"Fila {r['fila']} ({r['marca_raw']} {r['modelo'] or '(sin modelo)'} {r['color']} {r['tallas']})"
         marca = MARCAS.get(r["marca_raw"])
         if not marca:
             incid.append(f"{et}: marca «{r['marca_raw']}» desconocida — NO se carga"); continue
+        if (not r["clave"] or r["clave"] == r["marca_raw"]) and marca in GENERAR_MODELO:
+            generados[marca] += 1
+            r["clave"] = f"{GENERAR_MODELO[marca]}{generados[marca]:02d}"
+            incid.append(f"{et}: sin código de modelo — se genera {r['clave']}")
         if not r["clave"] or r["clave"] == r["marca_raw"]:
             incid.append(f"{et}: sin código de modelo — NO se carga"); continue
         try:
