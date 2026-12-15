@@ -156,6 +156,13 @@ jobs:
           echo "app=$APP" >> "$GITHUB_OUTPUT"
           echo "Desplegar la app: $APP"
 
+  # Hay dos tareas de deploy de la app y solo corre una, según la variable del
+  # repo DESPLIEGUE_SEGURO:
+  #   * "Deploy a IONOS" (true): entra como el usuario `deploy`, sin root, con
+  #     una llave que en el servidor solo puede ejecutar entrada.sh; manda el
+  #     SHA y nada más. Secreto IONOS_DEPLOY_KEY. Ver deploy/ionos/README.md.
+  #   * "Deploy a IONOS (root, se retira)": la anterior. Sigue hasta que el
+  #     servidor tenga instalado deploy/ionos/; después se borra con su llave.
   deploy-ionos:
     name: Deploy a IONOS
     runs-on: ubuntu-latest
@@ -163,7 +170,53 @@ jobs:
     # es el último eslabón, no un paso en paralelo con las pruebas.
     needs: [backend-tests, frontend-tests, frontend-typecheck, frontend-build, cambios]
     # `cambios.app` es false solo cuando el empujón toca únicamente Atlas ONE WMS.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.cambios.outputs.app == 'true'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.cambios.outputs.app == 'true' && vars.DESPLIEGUE_SEGURO == 'true'
+    timeout-minutes: 30
+    # Un solo despliegue a la vez; el segundo espera en vez de cancelar al primero.
+    concurrency:
+      group: deploy-ionos
+      cancel-in-progress: false
+
+    steps:
+      - name: Mandar el SHA al servidor
+        env:
+          LLAVE: ${{ secrets.IONOS_DEPLOY_KEY }}
+          HOSTS_CONOCIDOS: ${{ secrets.IONOS_KNOWN_HOSTS }}
+          HOST: ${{ secrets.IONOS_HOST }}
+          SHA: ${{ github.sha }}
+        run: |
+          test -n "$LLAVE" || { echo "Falta el secreto IONOS_DEPLOY_KEY"; exit 1; }
+          test -n "$HOSTS_CONOCIDOS" || { echo "Falta el secreto IONOS_KNOWN_HOSTS"; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$LLAVE" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          # Huella fijada, nunca ssh-keyscan en caliente.
+          printf '%s\n' "$HOSTS_CONOCIDOS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
+          # El servidor construye la imagen del commit, cambia el contenedor,
+          # espera a que esté sano, comprueba que corre este commit y, si no,
+          # vuelve a la imagen anterior. Su código de salida es el de este paso.
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 "deploy@$HOST" "$SHA"
+
+      - name: Verificar que la API responde
+        run: |
+          for i in $(seq 1 30); do
+            CODIGO=$(curl -s -o /dev/null -w '%{http_code}' https://app.atlasone.com.mx/health || echo 000)
+            [ "$CODIGO" = "200" ] && break
+            sleep 5
+          done
+          test "$CODIGO" = "200" || { echo "La API no respondió 200 (último: $CODIGO)"; exit 1; }
+          echo "API respondiendo"
+
+  deploy-ionos-root:
+    name: Deploy a IONOS (root, se retira)
+    runs-on: ubuntu-latest
+    needs: [backend-tests, frontend-tests, frontend-typecheck, frontend-build, cambios]
+    # `cambios.app` es false solo cuando el empujón toca únicamente Atlas ONE WMS.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.cambios.outputs.app == 'true' && vars.DESPLIEGUE_SEGURO != 'true'
     # Un solo despliegue a la vez. Dos empujones seguidos no pueden pisarse a
     # mitad de construcción; el segundo espera en vez de cancelar al primero.
     concurrency:
@@ -257,7 +310,10 @@ jobs:
     # No toca el contenedor de la app ni la base: publicar no tiene corte.
     # Montaje del servidor (DNS, Caddy): docs/infra/wms-subdominio.md
     needs: [backend-tests, frontend-tests, frontend-typecheck, frontend-build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # También entra como root: deja de correr con DESPLIEGUE_SEGURO=true. Desde
+    # el 2026-12-14 wms.atlasone.com.mx lo sirve otra aplicación y estos
+    # estáticos ya no se publican en ese dominio.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DESPLIEGUE_SEGURO != 'true'
     concurrency:
       group: deploy-wms
       cancel-in-progress: false

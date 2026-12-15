@@ -45,6 +45,17 @@ Pasos (todos por SSH con una llave de despliegue dedicada, secretos `IONOS_SSH_K
 Sin estos dos últimos pasos "se desplegó" sería un acto de fe — ya pasó que el build no
 tomaba y el contenedor seguía con la imagen vieja sin avisar.
 
+### Deploy sin root (en transición)
+
+Con la variable del repo `DESPLIEGUE_SEGURO=true` corre otra tarea, también llamada
+`Deploy a IONOS`, y la descrita arriba (ahora `deploy-ionos-root`) deja de correr. La
+tarea nueva solo manda el SHA por SSH como el usuario `deploy`; en el servidor,
+`entrada.sh` comprueba que el commit esté en `main` y `deploy.sh` construye la imagen
+`atlas-one-prod:<sha>`, cambia el contenedor, espera a que esté sano, compara
+`.commit_desplegado` y, si algo falla, vuelve a la imagen anterior. Los scripts y el
+compose están en [`deploy/ionos/`](../deploy/ionos/README.md) y se instalan a mano en el
+servidor. Con esa variable tampoco corre `deploy-wms`.
+
 ### Atlas ONE WMS (estáticos, sin corte)
 
 `wms.atlasone.com.mx` se publica con el job `deploy-wms`: construye
