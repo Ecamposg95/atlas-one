@@ -208,6 +208,11 @@ def create_product(
         raise
     except IntegrityError as e:
         db.rollback()
+        # El choque del índice del código de barras también nombra la tabla y
+        # trae "sku" en el INSERT: va primero para no culpar al SKU. Lo
+        # convierte en 409 el handler de `app/main.py`.
+        if "uq_variant_barcode_per_org" in str(e):
+            raise
         if "product_variants" in str(e) and "sku" in str(e):
             raise HTTPException(
                 status_code=409,

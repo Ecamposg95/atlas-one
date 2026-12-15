@@ -441,6 +441,30 @@ INDICES_UNICOS_DE_DINERO = [
 ]
 
 
+# Auditoria 2026-09-22, M7: el codigo de barras solo era unico por una consulta
+# previa en la app (`barcode_en_uso`), que dos altas simultaneas o un script de
+# carga se saltan. Misma regla que esa consulta: variantes vivas de la misma
+# organizacion, con codigo. Mismo mecanismo que los de dinero: si la tienda ya
+# trae codigos repetidos se avisa en cada arranque y se crea cuando se resuelvan.
+INDICE_BARCODE_POR_ORG = "uq_variant_barcode_per_org"
+INDICES_UNICOS_DE_CATALOGO = [
+    (
+        INDICE_BARCODE_POR_ORG,
+        "dos productos con el mismo codigo de barras en una tienda",
+        """
+        SELECT organization_id, barcode, COUNT(*) FROM product_variants
+        WHERE barcode IS NOT NULL AND barcode <> '' AND deleted_at IS NULL
+        GROUP BY organization_id, barcode HAVING COUNT(*) > 1
+        """,
+        f"""
+        CREATE UNIQUE INDEX IF NOT EXISTS {INDICE_BARCODE_POR_ORG}
+            ON product_variants (organization_id, barcode)
+            WHERE barcode IS NOT NULL AND barcode <> '' AND deleted_at IS NULL
+        """,
+    ),
+]
+
+
 def asegurar_indices_unicos_de_dinero(motor, indices=None):
     """Crea los indices unicos de dinero que falten. Nunca tumba el arranque.
 
@@ -719,6 +743,10 @@ def run_migrations():
     # Avisa y sigue si hay duplicados preexistentes; no tumba el arranque.
     print("\n  Indices unicos de dinero…")
     asegurar_indices_unicos_de_dinero(engine)
+
+    # --- Indice unico del codigo de barras por tienda (mismo mecanismo) ---
+    print("\n  Indices unicos de catalogo…")
+    asegurar_indices_unicos_de_dinero(engine, INDICES_UNICOS_DE_CATALOGO)
 
     # --- Backfill: atribucion historica de payments.cash_session_id ---
     # Vive aqui, y no en un script suelto, porque un script suelto no lo corre
