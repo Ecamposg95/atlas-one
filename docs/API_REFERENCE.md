@@ -62,7 +62,7 @@ Catálogo de endpoints por dominio. Todos bajo `/api`. Swagger vivo en `/docs`. 
 | Método | Ruta | Qué hace | Gating |
 |---|---|---|---|
 | GET | /status · /history · /summary | Sesión abierta / cortes / audit UI | auth |
-| POST | /open · /close · /sessions/{id}/close-guided | Abrir / cerrar / cierre guiado (conteo ciego: el cajero declara lo contado antes de ver el esperado) | dueño de turno (guiado: +GERENTE/ADMIN/DUEÑO) |
+| POST | /open · /close · /sessions/{id}/close-guided | Abrir / cerrar / cierre guiado (conteo ciego: el cajero declara lo contado antes de ver el esperado). El cierre toma candado del turno: un segundo cierre simultáneo recibe 409 | dueño de turno (guiado: +GERENTE/ADMIN/DUEÑO) |
 | PATCH | /sessions/{id}/opening-balance | Corrige el fondo declarado al abrir — solo si la caja sigue limpia (sin ventas/movimientos); exige `reason` (≥10 caracteres) | dueño de turno o GERENTE/ADMIN/DUEÑO |
 | POST | /movements · /inflow · /outflow | Movimientos de efectivo manuales (motivo obligatorio ≥10 caracteres; salidas >$2,000 exigen GERENTE+) | auth |
 | GET | /{id}/audit-log · /branch-summary | Timeline / corte consolidado | [ADMIN/DUEÑO/GERENTE] |

@@ -169,7 +169,7 @@ Lo que se vende y no está construido se oculta (decisión 2026-11-24). El estad
 ## 6. Gotchas que te van a morder
 
 - **`tests/test_cash_complete.py` hace `sys.exit(1)` al importar** (es un script de integración que espera un server vivo). `pytest.ini` ya lo excluye (`addopts`); si lo nombras a mano, rompe la colección.
-- **La suite está en verde** (2026-12-09: 2,772 pasan, 2 omitidas, 0 fallos; también en el CI). Cualquier rojo es tuyo hasta demostrar lo contrario: `git stash`, corre y compara. `tests/test_ai_proveedor_anthropic.py` necesita el paquete `anthropic`; si tu entorno no lo tiene, `--ignore` ese archivo.
+- **La suite está en verde** (2026-12-14: 2,964 pasan, 2 omitidas, 0 fallos; también en el CI). Cualquier rojo es tuyo hasta demostrar lo contrario: `git stash`, corre y compara. `tests/test_ai_proveedor_anthropic.py` necesita el paquete `anthropic`; si tu entorno no lo tiene, `--ignore` ese archivo.
 - **Columnas raw fuera del ORM:** `parked_tickets.status`/`converted_to_sale_id`, `sales_documents.global_discount_pct`, `branches.printer_cols` existen en la DB (railway_init) pero NO en los modelos. Se leen con `setattr`/SQL crudo. No asumas que un `setattr` persiste si la columna no está mapeada. (`printer_cols` además tiene **cero lectores** en todo `app/` — no la uses como precedente, es candidata a `DROP COLUMN`.)
 - **Locks no-op en SQLite:** para probar concurrencia real necesitas Postgres. Los candados del dinero (existencias y documento en `create_sale`/`cancel_sale`/`convert-to-sale`/`approve_return`, saldo del cliente en abonos, turno de caja al cerrarlo) se prueban con `scripts/prueba_concurrencia_ventas.py` contra un Postgres desechable (instrucciones en su docstring); `tests/test_candados_dinero.py` y `tests/test_candados_saldo_cliente.py` solo vigilan que nadie los quite. Orden global de candados: (devolución →) documento de venta → existencias (por id) → cliente (`customers/services.py::cliente_con_candado`); respétalo o habrá interbloqueos. Una fila que la sesión ya cargó NO se refresca al releerla con `with_for_update()`: usa `populate_existing()` si pudo haberse leído antes sin candado. Para dead-letter/outbox worker, el worker está **gateado off en SQLite** — en dev local los subscribers gastro no se disparan solos.
 - **Doble convención de PK** (Integer vs UUID String(36)) — ver regla de oro #4.
@@ -217,6 +217,6 @@ Lo que se vende y no está construido se oculta (decisión 2026-11-24). El estad
 | Crear/mover un módulo (proceso completo) | [`docs/modules/MODULE_GUIDE.md`](docs/modules/MODULE_GUIDE.md) |
 | Deploy y ramas | [`docs/DEPLOY.md`](docs/DEPLOY.md) · [`docs/branching-strategy.md`](docs/branching-strategy.md) · [`RAILWAY_DEPLOY.md`](RAILWAY_DEPLOY.md) (histórico, ya no describe producción) |
 | Cargar mercancía con IA (PDF/xlsx → plan → autorizar), reglas de carga, cargas en `error` | [`docs/ai/cargar-mercancia.md`](docs/ai/cargar-mercancia.md) |
-| Auditoría funcional del día (qué se corrigió, qué queda abierto) | [`docs/AUDITORIA-2026-09-22.md`](docs/AUDITORIA-2026-09-22.md) |
+| Auditoría funcional del 2026-09-22 (qué se corrigió; su §0 dice qué sigue abierto al 2026-12-14) | [`docs/AUDITORIA-2026-09-22.md`](docs/AUDITORIA-2026-09-22.md) |
 
 Índice completo: [`docs/README.md`](docs/README.md).
