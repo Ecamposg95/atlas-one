@@ -14,6 +14,7 @@ from app.core.security import get_current_user
 from app.core.tenant_context import get_current_active_organization
 
 from app.core.permissions import require_module
+from app.core.tenant_refs import exigir_usuario_de_la_org
 
 router = APIRouter()
 
@@ -84,6 +85,9 @@ def create_employee(
     if emp.base_branch_id and emp.base_branch_id not in branch_ids:
         raise HTTPException(404, "Sucursal no encontrada")
     if emp.user_id:
+        # Hueco 6: ligar un usuario de otra tienda le daba acceso a este
+        # expediente por `/employees/me`.
+        exigir_usuario_de_la_org(db, emp.user_id, org_id)
         existing = db.query(Employee).filter(Employee.user_id == emp.user_id).first()
         if existing:
             raise HTTPException(400, "Este usuario ya tiene un perfil de empleado asociado.")
@@ -140,6 +144,10 @@ def update_employee(
     if not emp:
         raise HTTPException(404, "Empleado no encontrado")
     update_data = emp_update.dict(exclude_unset=True)
+    # Hueco 6: mover la sucursal base a una de otra tienda le pasaba el
+    # expediente (salario, CURP, cuenta) a esa organización.
+    if update_data.get("base_branch_id") and update_data["base_branch_id"] not in branch_ids:
+        raise HTTPException(404, "Sucursal no encontrada")
     for key, value in update_data.items():
         setattr(emp, key, value)
     db.commit()

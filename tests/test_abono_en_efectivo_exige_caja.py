@@ -27,6 +27,9 @@ from app.models.sales import DocumentStatus, Payment, SalesDocument
 from app.modules.customers.models import Customer, CustomerLedgerEntry
 from app.services.cash_reconciliation import compute_expected_cash
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _abrir_caja(db, org, branch, user):
     s = CashSession(user_id=user.id, branch_id=branch.id, organization_id=org.id,

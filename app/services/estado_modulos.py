@@ -11,7 +11,9 @@ Solo es de INTERFAZ. No apaga nada: `organization_modules` no se toca,
 `require_module` sigue leyendo lo que la organización tiene encendido y la
 plataforma puede seguir encendiendo cualquier módulo (lo ve marcado "En
 construcción" o "No construido"). Si una organización ya tenía encendido un
-módulo no disponible, sigue encendido y simplemente deja de verse.
+módulo no disponible, sigue encendido y simplemente deja de verse. Lo único que
+cambia de comportamiento: `apply_industry_preset` solo enciende lo DISPONIBLE
+(hueco 23 de docs/RBAC.md, 2026-12-11).
 
 Quién lo lee: `/users/me/context` (`modulos_no_disponibles`, para menú e Inicio),
 `/platform/plans` y `/platform/organizations/{id}/modules` (marcas), y el upsell

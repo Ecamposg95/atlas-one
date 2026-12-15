@@ -24,6 +24,9 @@ from app.modules.products.sale_name import (
 from app.routers.sales import _line_description
 from conftest import _make_product
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _h(auth, org):
     return {**auth, "X-Organization-ID": str(org.id)}

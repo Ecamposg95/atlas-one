@@ -82,7 +82,7 @@ con `info` en minúscula uvicorn muere con `ValueError: Unknown level`.
 | Variable | Efecto si falta |
 |---|---|
 | `DATABASE_URL` | Requerida |
-| `SECRET_KEY` | Usa el default público del repositorio — **ver deuda de seguridad abajo** |
+| `SECRET_KEY` | Con Postgres (producción) la app **no arranca**; con SQLite usa el default público del repositorio. Para desarrollo con Postgres: `ATLAS_ENTORNO=desarrollo` |
 | `LOG_LEVEL` | `INFO` |
 | `CLOUDINARY_URL` | Las imágenes van a disco local en `app/static/` |
 | `SUPERADMIN_USER` / `SUPERADMIN_PASS` | `superadmin` / `admin123`, solo al crear el usuario |
@@ -103,7 +103,9 @@ necesita variables `VITE_*` en build time.
 `SECRET_KEY`. Cuando Railway era producción, no definía la variable y los JWT de un
 negocio real se firmaban con un secreto público del repositorio. El VPS IONOS (destino
 actual, ver [`docs/DEPLOY.md`](docs/DEPLOY.md)) sí define un `SECRET_KEY` real — ver
-`docs/infra/README.md`. Verifica siempre que cualquier destino nuevo defina la
+`docs/infra/README.md`. Desde 2026-12-11 el código falla cerrado: con una
+`DATABASE_URL` de Postgres y sin `SECRET_KEY` propia la app no arranca (ver hueco 1 de
+`docs/RBAC.md` §5). Verifica siempre que cualquier destino nuevo defina la
 variable antes de recibir tráfico real.
 
 ---

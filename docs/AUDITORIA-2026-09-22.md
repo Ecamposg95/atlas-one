@@ -1,8 +1,47 @@
 # Auditoría funcional 2026-09-22
 
-> Histórico fechado — no es referencia viva, no se actualiza. Snapshot del estado de los
-> hallazgos al 2026-09-22. Si un hallazgo "abierto" se corrige después, este documento
-> queda desactualizado en ese punto — verifica contra el código.
+> Histórico fechado. Las secciones 1 a 3 son el snapshot del 2026-09-22 y no se tocan.
+> El estado actual de lo que quedó abierto está en la sección 0, verificada contra el
+> código el 2026-12-14; si un hallazgo cambia después, verifica contra el código.
+
+## 0. Estado al 2026-12-14 de lo que quedó abierto
+
+Verificado leyendo el código de `fix/seg3-integracion` (= `main` + tercer paquete de
+seguridad). Las Media y Baja del frontend (§2.3, #18-43) **no se re-verificaron**.
+
+### Backend (§1.2)
+
+| # | Estado | Evidencia |
+|---|---|---|
+| A1 | **Resuelto** | `create_sale`/`cancel_sale` toman candado de documento y existencias (`with_for_update`, orden global en `CLAUDE.md §6`); guardia `tests/test_candados_dinero.py`, prueba real `scripts/prueba_concurrencia_ventas.py`. |
+| M2 | **Resuelto** | `_verify_session_access` (`app/routers/cash.py`) busca la membresía activa en la org de la sesión (hueco 8 de `docs/RBAC.md`). |
+| M5 | **Abierto** | `close_session` y `close-guided` leen la sesión sin candado; `_apply_close_to_session` tampoco bloquea. `_lock_cash_session_query` solo se usa en movimientos. |
+| M7 | **Abierto** | Sin índice único de `product_variants.barcode` en `railway_init.py`. |
+| M8 | **Abierto** | Sin restricción única color+talla por producto. |
+| M9 | **Abierto** | Siguen los `organization_id == org OR IS NULL` en `departments.py:27`, `branch_status.py:129`, `stats.py:192`, `packaging.py:55,65,74,118`. |
+| M10 | **Resuelto** | `update_user` exige que la sucursal sea de la org (hueco 15, 2026-12-09). |
+| M11 | **Resuelto** | `command-center/stats` y `audit/discrepancies` pasan por el ámbito por rol (hueco 2, 2026-11-24). |
+| M12 | **Resuelto** | El abono toma `cliente_con_candado` (`tests/test_candados_saldo_cliente.py`). |
+| M13 | **Resuelto** | `create_return` rechaza cantidad ≤ 0 y variante repetida con 400 (`app/crud/returns.py`). |
+| B2 | **Parcial** | `total_system` ya resta lo fiado, pero sigue mezclando todos los métodos con ajustes de efectivo. |
+| B3 | **Abierto** | `diff_percent` = 0 cuando `expected_cash <= 0`. |
+| B4 | **Abierto** | `register_inflow`/`register_outflow` reciben `amount: float`. |
+| B5 | **Abierto** | `export/labels.csv` (`barcodes.py`) no neutraliza `=`, `+`, `-`, `@`. |
+| B6 | **Abierto** | `/customers/{id}/statement` compara contra cadenas `"<fecha> 00:00:00"` sin zona de México. |
+| B7 | **Abierto (latente)** | `America/Mexico_City` fijo en `cash_reconciliation.py:42` y `pos_printer.py:15`. |
+
+### Frontend, Alta (§2.2)
+
+| # | Estado | Evidencia |
+|---|---|---|
+| 2 | **Abierto** | `connectBluetooth` solo guarda `printer_name = "BT:<nombre>"` en la configuración; el POS no escribe a la característica BLE. Ligado a #23 (ese valor pisa `branches.printer_name`). |
+| 10 | **Obsoleto** | `AdminCatalog.tsx` se retiró: `/products` absorbió el catálogo del admin (`1d0fefa4`) y no tiene filtro "Sin sucursal". |
+| 12 | **Abierto** | `ProductAuditDrawer` lee `before`/`after`; `branch_status.py` escribe `PBS_UPDATE` con `field`/`old`/`new`, así que la edición más común sigue sin diff. |
+| 13 | **Resuelto** | Las rutas de `App.tsx` van por `RutaPorRol`/`RequireRole` (51 usos) y los `GET` de usuarios exigen admin o dueño (hueco 11). |
+| 15 | **Resuelto** | `BranchNav` manda lo que no cae en un grupo a "Más" (`Sidebar.tsx`). |
+
+**Siguen abiertos de alto valor:** M5 (doble cierre de caja, Postgres), M7 (requiere
+limpiar 2 duplicados antes del índice), M9 (requiere migrar huérfanos), #2 y #12.
 
 Resumen de la auditoría funcional de bugs que corrió en paralelo sobre `main` (backend
 `@ 4054d6e`, frontend `@ 4054d6e`) el 2026-09-22, y qué se hizo con cada hallazgo. Fuentes

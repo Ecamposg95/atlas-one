@@ -14,6 +14,9 @@ from app.models.organization import Branch, BranchType, Organization
 from app.models.users import Role
 from conftest import _auth_header, _make_product, _make_user
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _habilitar(db, org, key="logistics"):
     if db.query(Module).filter(Module.key == key).first() is None:
@@ -123,7 +126,7 @@ def test_otra_organizacion_no_ve_el_documento(client, db, org, escena):
     db.add(suc)
     db.flush()
     intruso = _make_user(db, otra, suc, "admin_otra_org", Role.ADMINISTRADOR)
-    db.commit()
+    _habilitar(db, otra)    # con el módulo, para que el 404 venga del aislamiento y no del candado
     r = client.get(f"/api/bodegas/movimientos/{mov['id']}", headers=_h(intruso, otra))
     assert r.status_code == 404
 

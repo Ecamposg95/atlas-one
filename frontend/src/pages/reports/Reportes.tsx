@@ -28,7 +28,7 @@ import {
  * anterior; el "hoy" vive en el Inicio. Un solo componente para todos:
  * `/hq/reports-hub` lo monta con `conSucursales` (selector, visible solo con
  * más de una sucursal) y `/reports` fijado a la sucursal del usuario (el
- * backend la impone a cajera y gerente por `resolver_ambito`). Datos:
+ * backend la impone a cajera y gerente por `ambito_con_eleccion`). Datos:
  * `/reports/dashboard` en una llamada y, solo con selector,
  * `/reports/command-center/stats` para la comparativa de sucursales (el
  * backend lo acota por rol: toda la organización solo para dueño,

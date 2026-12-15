@@ -14,6 +14,9 @@ import pytest
 
 from app.models.sales import Payment
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _crear_cliente(client, auth_admin, nombre="Rafa"):
     r = client.post("/api/customers/", json={"name": nombre, "has_credit": True}, headers=auth_admin)

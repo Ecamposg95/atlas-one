@@ -430,7 +430,13 @@ PRESETS = [
 
 
 def seed_modules_and_presets(db: Session) -> None:
-    """Upsert modules (with upsell_metadata) and the 7 Atlas One presets."""
+    """Upsert modules (with upsell_metadata) and the Atlas One presets.
+
+    Los presets se insertan si faltan y se actualizan con la lista del código
+    solo mientras la plataforma no los haya editado (`editado_en_plataforma`).
+    Corre en cada deploy (railway_init), así que sin esa marca una edición
+    hecha desde /platform/presets se perdía en el siguiente push a main.
+    """
     logger.info("--- Seeding Modules ---")
     for key, name, desc, scope, status in MODULES_CATALOG:
         mod = db.query(Module).filter(Module.key == key).first()
@@ -453,7 +459,12 @@ def seed_modules_and_presets(db: Session) -> None:
             .filter(IndustryPreset.industry_type == p["id"])
             .first()
         )
-        if existing:
+        if existing and existing.editado_en_plataforma:
+            # Hueco 23 (2026-12-11): lo que la plataforma editó sobrevive al
+            # deploy. Para devolverlo al código: PUT /api/platform/presets/{id}
+            # con `editado_en_plataforma: false`.
+            logger.info(f"  = preset: {p['name']} (editado en plataforma, no se toca)")
+        elif existing:
             existing.display_name = p["name"]
             existing.description = p["desc"]
             existing.modules = p["mods"]

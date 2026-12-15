@@ -21,6 +21,8 @@ from app.core.security import get_current_user
 from app.models import User
 from app.core.tenant_context import get_current_active_organization
 from app.core.permissions import require_module
+from app.core.tenant_refs import exigir_de_la_org
+from app.models.organization import Branch
 
 # El menú cuelga «Cajas y contenedores» de `logistics`; `warehouse` es la clave
 # vieja que pedía este backend (ESTADO-DE-MODULOS §4.1). Abren las dos para que
@@ -286,6 +288,10 @@ def add_shipment_item(
     s = _get_shipment_or_404(db, id, org_id)
     if s.status == "RECEIVED":
         raise HTTPException(400, "No se puede modificar una entrada ya recibida")
+    # Hueco 6: la respuesta enseña SKU/código de la variante y medidas de la
+    # caja; las dos deben ser de la organización activa.
+    exigir_de_la_org(db, ProductVariant, item.variant_id, org_id, detalle="Producto no encontrado")
+    exigir_de_la_org(db, BoxType, item.box_type_id, org_id, detalle="Caja no encontrada")
     new_item = ShipmentItem(
         shipment_id=id,
         **item.dict(),
@@ -336,6 +342,17 @@ def receive_shipment(
         raise HTTPException(400, "Esta entrada ya fue procesada")
 
     target_branch_id = branch_id if branch_id else current_user.branch_id
+    # La sucursal que recibe debe ser de la organización (antes se aceptaba
+    # cualquier id y se creaban existencias ahí) y, para quien no es de
+    # oficina, la suya (docs/RBAC.md §5, hueco 2).
+    from app.models.organization import Branch
+    from app.services.metricas_ventas import ve_costos
+    if not target_branch_id:
+        raise HTTPException(422, "Elige la sucursal que recibe.")
+    if not db.query(Branch.id).filter(Branch.id == target_branch_id, Branch.organization_id == org_id).first():
+        raise HTTPException(404, "Sucursal no encontrada")
+    if not ve_costos(current_user) and target_branch_id != current_user.branch_id:
+        raise HTTPException(403, "Solo puedes recibir en tu sucursal.")
 
     # Update Inventory
     for item in s.items:

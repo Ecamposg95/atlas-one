@@ -13,7 +13,7 @@ from app.core.security.config import (
     oauth2_scheme,
     pwd_context,
 )
-from app.core.security.guards import require_admin_or_owner
+from app.core.security.guards import require_admin_or_owner, require_rol_de_caja
 from app.core.security.jwt import create_access_token
 from app.core.security.passwords import get_password_hash, verify_pin
 
@@ -27,5 +27,6 @@ __all__ = [
     "oauth2_scheme",
     "pwd_context",
     "require_admin_or_owner",
+    "require_rol_de_caja",
     "verify_pin",
 ]

@@ -54,6 +54,7 @@ def _safe_sale_items(doc) -> "List[Dict[str, Any]]":
 from app.models.returns import SaleReturn, SaleReturnItem
 from app.schemas.sales import SaleCreate, SaleRead
 from app.core.security import get_current_user
+from app.core.security import require_rol_de_caja
 # --- NUEVA IMPORTACIÓN PARA FOLIOS ---
 from app.utils.folios import get_next_folio
 from app.core.events import EventBus, SalesDocumentCreated # [NEW] Event Bus Integration
@@ -167,9 +168,8 @@ def get_sales_stats(
     if es_cajero(current_user):   # la cajera solo ve sus tickets de hoy, sin totales del día
         raise HTTPException(403, "Los totales del día no están disponibles para la cajera.")
     periodo = mv.periodo_de_query(start_date, end_date)      # una sola fecha = ese día; invertido = 422
-    ambito = mv.resolver_ambito(current_user, org_id, branch_id)
-    if current_user.role == Role.GERENTE:   # branch-scoped como read_sales: la lista de abajo es de su sucursal
-        ambito = mv.Ambito(org_id, current_user.branch_id, False)
+    # GERENTE y demás: su sucursal (como read_sales); la elegida, de la organización.
+    ambito = mv.ambito_con_eleccion(db, current_user, org_id, branch_id)
     r = mv.resumen(db, ambito, periodo)
     horas = mv.por_hora(db, ambito, periodo)
     pico = max(horas, key=lambda h: (h.tickets, -h.hora))
@@ -503,8 +503,8 @@ def buscar_productos_vendidos(
     return list(por_producto.values())
 
 
-@router.post("", response_model=Dict[str, Any], include_in_schema=False)
-@router.post("/", response_model=Dict[str, Any])
+@router.post("", response_model=Dict[str, Any], include_in_schema=False, dependencies=[Depends(require_rol_de_caja)])
+@router.post("/", response_model=Dict[str, Any], dependencies=[Depends(require_rol_de_caja)])
 def create_sale(
     sale_in: SaleCreate,
     db: Session = Depends(get_db),
@@ -1533,6 +1533,11 @@ def park_ticket(
 
     hours = payload.expires_in_hours or 24
     expires = datetime.now(timezone.utc) + timedelta(hours=hours)
+    # Hueco 6: el cliente de la cuenta pausada debe ser de esta organización.
+    if payload.customer_id and db.query(Customer.id).filter(
+        Customer.id == payload.customer_id, Customer.organization_id == org_id,
+    ).first() is None:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado en esta organización")
 
     pt = ParkedTicket(
         organization_id=org_id,
@@ -1777,7 +1782,7 @@ def get_sale_print_view(
 # --------------------------------------------------------------------------
 # 7. CANCELAR VENTA (ANULACIÓN)
 # --------------------------------------------------------------------------
-@router.delete("/{sale_id}")
+@router.delete("/{sale_id}", dependencies=[Depends(require_rol_de_caja)])
 def cancel_sale(
     sale_id: str,
     reason: str = "Cancelación directa",

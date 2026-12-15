@@ -29,6 +29,7 @@ from app.schemas.departments import (
 )
 from app.modules.products.services.web import validar_padre
 from app.schemas.brands import BrandCreate, BrandUpdate, BrandResponse
+from ._shared import exigir_rol_de_catalogo
 
 from . import (
     barcodes,
@@ -96,6 +97,7 @@ def create_department(
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
+    exigir_rol_de_catalogo(current_user, "dar de alta departamentos")
     validar_padre(db, org_id, None, dept.parent_id)
     new_dept = Department(
         name=dept.name,
@@ -117,6 +119,7 @@ def update_department(
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
+    exigir_rol_de_catalogo(current_user, "editar departamentos")
     dept = db.query(Department).filter(
         Department.id == dept_id,
         Department.organization_id == org_id,
@@ -143,6 +146,7 @@ def delete_department(
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
+    exigir_rol_de_catalogo(current_user, "borrar departamentos")
     dept = db.query(Department).filter(
         Department.id == dept_id,
         Department.organization_id == org_id,
@@ -209,6 +213,7 @@ def create_brand(
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
+    exigir_rol_de_catalogo(current_user, "dar de alta marcas")
     new_brand = Brand(name=brand.name, logo_url=brand.logo_url, is_premium=brand.is_premium, organization_id=org_id)
     db.add(new_brand)
     db.commit()
@@ -230,6 +235,7 @@ def update_brand(
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
+    exigir_rol_de_catalogo(current_user, "editar marcas")
     brand = db.query(Brand).filter(
         Brand.id == brand_id,
         Brand.organization_id == org_id,
@@ -267,6 +273,7 @@ def delete_brand(
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
 ):
+    exigir_rol_de_catalogo(current_user, "borrar marcas")
     brand = db.query(Brand).filter(
         Brand.id == brand_id,
         Brand.organization_id == org_id,

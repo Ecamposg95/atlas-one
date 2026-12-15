@@ -62,6 +62,9 @@ def create_industry_preset(preset_data: IndustryPresetCreate, db: Session = Depe
         description=preset_data.description,
         modules=preset_data.modules,
         is_system=preset_data.is_system,
+        # Nació en la plataforma: si algún día el código trae uno con la misma
+        # clave, el seed no lo pisa.
+        editado_en_plataforma=True,
     )
     _audit(db, current_user.id, "CREATE_PRESET", "PRESET", preset_data.industry_type,
            _json.dumps({"display_name": preset_data.display_name, "modules": preset_data.modules}))
@@ -82,6 +85,9 @@ def update_industry_preset(preset_id: int, preset_data: IndustryPresetUpdate, db
     update_data = preset_data.dict(exclude_unset=True)
     for field, value in update_data.items():
         setattr(preset, field, value)
+    # Hueco 23: lo editado aquí sobrevive al deploy (ver init_presets_v2.py).
+    if "editado_en_plataforma" not in update_data:
+        preset.editado_en_plataforma = True
 
     _audit(db, current_user.id, "UPDATE_PRESET", "PRESET", preset_id,
            _json.dumps(update_data, default=str))

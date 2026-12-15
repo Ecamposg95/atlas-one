@@ -9,6 +9,9 @@ import pytest
 from app.modules.customers.models import Customer, CustomerLedgerEntry
 from app.models.organization import Organization
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _pdf_text(pdf_bytes: bytes) -> bytes:
     """Extrae y descomprime los streams del PDF para poder buscar texto plano.

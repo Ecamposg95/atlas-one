@@ -8,6 +8,10 @@ org-scoped: el portal nacía inservible.
 from app.core.security import create_access_token
 from app.models.modules import Module, OrganizationModule
 from app.models.users import User, UserOrganization
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def _h(headers, org):

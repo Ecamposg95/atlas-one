@@ -3,6 +3,10 @@ from datetime import datetime, timezone
 
 from conftest import _make_product
 from app.models.products import ProductVariant
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def _h(auth, org):

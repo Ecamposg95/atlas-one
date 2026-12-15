@@ -18,10 +18,12 @@ from app.core.database import get_db
 from app.models import CashSession, CashSessionStatus, Payment, PaymentMethod, SalesDocument, DocumentStatus, CashMovement
 from app.schemas.cash import CashSessionCreate, CashSessionRead, CashSessionClose, CashMovementCreate, CashMovementRead, CashSessionCloseGuided, OpeningBalanceCorrection
 from app.core.security import get_current_user
+from app.core.security import require_rol_de_caja
 from app.models import User
 from app.models.users import Role
 from app.core.tenant_context import get_current_active_organization
 from app.services.ventas_cajero import cajera_a_ciegas, rango_hoy_mx
+from app.services.metricas_ventas import ve_costos
 
 router = APIRouter()
 
@@ -211,7 +213,7 @@ def _ciego_para_cajera(data: dict) -> dict:
     data["returns"]["by_method"] = None
     return data
 
-@router.post("/open", response_model=CashSessionRead)
+@router.post("/open", response_model=CashSessionRead, dependencies=[Depends(require_rol_de_caja)])
 def open_session(
     session_in: CashSessionCreate,
     db: Session = Depends(get_db),
@@ -296,7 +298,7 @@ def open_session(
     return new_session
 
 
-@router.patch("/sessions/{session_id}/opening-balance", response_model=CashSessionRead)
+@router.patch("/sessions/{session_id}/opening-balance", response_model=CashSessionRead, dependencies=[Depends(require_rol_de_caja)])
 def corregir_saldo_inicial(
     session_id: int,
     payload: OpeningBalanceCorrection,
@@ -543,7 +545,7 @@ def _apply_close_to_session(
     )
 
 
-@router.post("/close", response_model=CashSessionRead)
+@router.post("/close", response_model=CashSessionRead, dependencies=[Depends(require_rol_de_caja)])
 def close_session(
     close_data: CashSessionClose,
     db: Session = Depends(get_db),
@@ -560,7 +562,7 @@ def close_session(
     return _apply_close_to_session(db, session, current_user, close_data.closing_balance, close_data.notes)
 
 
-@router.post("/sessions/{session_id}/close-guided", response_model=CashSessionRead)
+@router.post("/sessions/{session_id}/close-guided", response_model=CashSessionRead, dependencies=[Depends(require_rol_de_caja)])
 def close_session_guided(
     session_id: int,
     payload: CashSessionCloseGuided,
@@ -613,7 +615,7 @@ def close_session_guided(
 # MOVIMIENTOS DE CAJA (Entrada / Salida)
 # --------------------------------------------------------------------------
 
-@router.post("/movements", response_model=CashMovementRead)
+@router.post("/movements", response_model=CashMovementRead, dependencies=[Depends(require_rol_de_caja)])
 def register_cash_movement(
     payload: CashMovementCreate,
     db: Session = Depends(get_db),
@@ -1075,7 +1077,7 @@ def get_cash_summary(
         data = _ciego_para_cajera(data)
     return data
 
-@router.post("/inflow")
+@router.post("/inflow", dependencies=[Depends(require_rol_de_caja)])
 def register_inflow(
     amount: float,
     reason: str,
@@ -1125,7 +1127,7 @@ def register_inflow(
     db.commit()
     return {"message": "Entrada registrada", "amount": amount}
 
-@router.post("/outflow")
+@router.post("/outflow", dependencies=[Depends(require_rol_de_caja)])
 def register_outflow(
     amount: float,
     reason: str,
@@ -1202,6 +1204,11 @@ def _verify_session_access(db: Session, session_id: int, current_user: User) -> 
     if not user_org:
         raise HTTPException(403, "No tienes acceso a esta sesión")
     if current_user.branch_id and session.branch_id != current_user.branch_id:
+        raise HTTPException(403, "No tienes acceso a esta sesión")
+    # Sin sucursal asignada solo la oficina (administrador/dueño/superadmin)
+    # abre cortes de la organización; un gerente o cajera sin sucursal pasaba
+    # a cualquier corte de cualquier sucursal (docs/RBAC.md §5, hueco 2).
+    if not current_user.branch_id and not ve_costos(current_user):
         raise HTTPException(403, "No tienes acceso a esta sesión")
     return session
 

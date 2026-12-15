@@ -13,6 +13,9 @@ from conftest import _make_product
 
 from app.models.products import ProductVariant
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _h(auth, org):
     return {**auth, "X-Organization-ID": str(org.id)}
@@ -35,7 +38,8 @@ def _encender(db, org, clave):
     if db.query(Module).filter(Module.key == clave).first() is None:
         db.add(Module(key=clave, name=clave))
         db.flush()
-    db.add(OrganizationModule(organization_id=org.id, module_key=clave, is_enabled=True))
+    if db.query(OrganizationModule).filter_by(organization_id=org.id, module_key=clave).first() is None:
+        db.add(OrganizationModule(organization_id=org.id, module_key=clave, is_enabled=True))
     db.commit()
 
 

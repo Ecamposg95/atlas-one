@@ -1,4 +1,6 @@
-"""Gate estricto del asistente IA: sin el bypass de ADMIN/DUEÑO de `require_module`."""
+"""Gate estricto del asistente IA. Nació cuando `require_module` dejaba pasar a
+ADMIN/DUEÑO; desde 2026-12-11 ya no, pero este gate se queda: su 403 nombra el
+plan mínimo y no exime ni al SUPERADMIN."""
 from __future__ import annotations
 
 from fastapi import Depends, HTTPException

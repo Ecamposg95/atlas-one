@@ -56,3 +56,6 @@ class IndustryPreset(Base):
     modules = Column(JSON, nullable=False)  # List of module keys
     is_system = Column(Boolean, default=True)  # System presets have warnings when editing
     is_deprecated = Column(Boolean, nullable=False, default=False)  # Hidden from selectors; kept for existing orgs
+    # La plataforma lo editó (PUT/POST /api/platform/presets): el seed de cada
+    # deploy (scripts/init_presets_v2.py) ya no lo reescribe. Hueco 23, 2026-12-11.
+    editado_en_plataforma = Column(Boolean, nullable=False, default=False, server_default="false")

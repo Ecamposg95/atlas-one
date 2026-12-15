@@ -6,6 +6,8 @@ from typing import Optional
 from datetime import datetime
 
 from app.core.database import get_db
+from app.models.users import User
+from app.modules.platform.dependencies import require_superadmin
 
 router = APIRouter()
 
@@ -22,6 +24,9 @@ def get_audit_logs(
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
+    # Solo SUPERADMIN: el log trae motivos de impersonación y la huella de
+    # todo lo que hizo el personal de plataforma (hueco 10, 2026-12-11).
+    _su: User = Depends(require_superadmin),
 ):
     """List platform audit logs with optional filters."""
     from app.models.platform import PlatformAuditLog

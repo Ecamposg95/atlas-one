@@ -22,6 +22,9 @@ from app.services.barcodes import (
 )
 from conftest import _make_product
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 def _habilitar(db, org, key):
     if db.query(Module).filter(Module.key == key).first() is None:

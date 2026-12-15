@@ -24,12 +24,11 @@ from app.models import (
 )
 from app.core.security import get_current_user
 from app.models import User
-from app.models.users import PlatformRole, Role
+from app.models.users import PlatformRole
 from app.models.cash import CashSessionStatus
 from app.models.organization import BranchType
 from app.schemas.reports import AgingReportResponse
 from app.core.tenant_context import get_current_active_organization
-from app.crud.products import _is_admin
 from app.services.existencias import umbral_poca_existencia
 from app.services.ventas_cajero import es_cajero
 
@@ -62,7 +61,8 @@ def get_daily_summary(
     más vendido. Criterio único en `app/services/metricas_ventas.py`."""
     _sin_totales_para_cajero(current_user)
     periodo = mv.Periodo(target_date, target_date) if target_date else mv.periodo_preset("hoy")
-    ambito = mv.resolver_ambito(current_user, org_id, branch_id)
+    # Dueño/administrador eligen sucursal (de su organización); el gerente, la suya.
+    ambito = mv.ambito_con_eleccion(db, current_user, org_id, branch_id)
     r = mv.resumen(db, ambito, periodo)
     # Contrato A-8 de este endpoint: la línea sin costo suma su ingreso entero
     # (costo 0). `utilidad_bruta` separa lo que tiene costo de lo que no; juntas
@@ -160,12 +160,25 @@ def get_aging_report(
     # `datetime.now()` naive revienta con TypeError (500). En SQLite vuelve
     # naive, por eso la suite no lo veía. Se normalizan ambos lados a UTC.
     # Auditoría A-9.
+    # Mismo criterio que `/customers/cobranza`: solo roles de oficina; el
+    # GERENTE, solo los clientes de su sucursal (la de su última venta). Antes
+    # cualquier rol recibía la cartera de toda la organización.
+    if mv._rol(current_user) not in mv.HQ_ROLES and getattr(current_user, "platform_role", None) != PlatformRole.SUPERADMIN:
+        raise HTTPException(status_code=403, detail="Solo administración puede ver las cuentas por cobrar")
+    ambito = mv.ambito_sin_eleccion(current_user, org_id)
+    if not ambito.toda_la_org and not ambito.branch_id:
+        raise HTTPException(status_code=403, detail="Tu usuario no tiene una sucursal asignada")
     now = datetime.now(timezone.utc)
     # 1. Obtener solo clientes que tengan saldo deudor actual
     debtor_customers = db.query(Customer).filter(
         Customer.organization_id == org_id,
         Customer.current_balance > 0
     ).all()
+    if not ambito.toda_la_org:
+        from app.modules.customers.services import cuentas_por_cobrar
+        _, filas = cuentas_por_cobrar(db, org_id=org_id, branch_id=ambito.branch_id)
+        de_su_sucursal = {f.customer.id for f in filas}
+        debtor_customers = [c for c in debtor_customers if c.id in de_su_sucursal]
     
     report_list = []
     total_receivable = Decimal("0.00")
@@ -212,9 +225,8 @@ def get_dashboard_stats(
     """KPIs, tendencias y alertas del periodo. Venta neta y día de México por `app/services/metricas_ventas.py`; roles de oficina sin `branch_id` ven toda la organización, salvo GERENTE (siempre su sucursal)."""
     _sin_totales_para_cajero(current_user)
     periodo = mv.periodo_de_query(start_date, end_date)      # una sola fecha = ese día; invertido = 422
-    ambito = mv.resolver_ambito(current_user, org_id, branch_id)
-    if current_user.role == Role.GERENTE:   # branch-scoped como read_sales: la lista de abajo es de su sucursal
-        ambito = mv.Ambito(org_id, current_user.branch_id, False)
+    # GERENTE: siempre su sucursal (como read_sales); la sucursal elegida debe ser de la organización.
+    ambito = mv.ambito_con_eleccion(db, current_user, org_id, branch_id)
     filtros = mv.filtros_documentos(ambito, periodo)
 
     # 1. KPIs del periodo (neto) y comparativo del periodo anterior
@@ -391,7 +403,7 @@ def get_sales_by_hour(
     """
     _sin_totales_para_cajero(current_user)
     dia = date or mv.hoy_mx()
-    ambito = mv.resolver_ambito(current_user, org_id, branch_id)
+    ambito = mv.ambito_con_eleccion(db, current_user, org_id, branch_id)
     horas = mv.por_hora(db, ambito, mv.Periodo(dia, dia))
     hora_actual = datetime.now(_MX).hour
     actual = horas[hora_actual] if dia == mv.hoy_mx() else None
@@ -424,13 +436,9 @@ def get_sales_by_waiter(
     if not end_date:
         end_date = start_date
 
-    is_hq_user = current_user.role in ["ADMINISTRADOR", "GERENTE", "DUEÑO"]
-    target_branch_id = current_user.branch_id
-    if is_hq_user:
-        if branch_id == 0:
-            target_branch_id = None
-        elif branch_id:
-            target_branch_id = branch_id
+    # Antes el GERENTE elegía cualquier sucursal (o 0 = la organización) y un
+    # rol de piso sin sucursal veía la organización entera.
+    ambito = mv.ambito_con_eleccion(db, current_user, org_id, branch_id)
 
     key = func.coalesce(SalesDocument.server_user_id, SalesDocument.seller_id)
     filters = [
@@ -439,8 +447,8 @@ def get_sales_by_waiter(
         func.date(_mx(SalesDocument.created_at)) <= end_date,
         SalesDocument.status == DocumentStatus.PAID,
     ]
-    if target_branch_id:
-        filters.append(SalesDocument.branch_id == target_branch_id)
+    if not ambito.toda_la_org:
+        filters.append(SalesDocument.branch_id == ambito.branch_id)
 
     rows = db.query(
         key.label("uid"),
@@ -680,10 +688,15 @@ def get_product_analytics(
     Analítica profunda de un producto específico.
     """
     # 1. Validar producto (tenant + branch visibility para no-admins) — A2-15.
+    _sin_totales_para_cajero(current_user)
     from app.crud.products import get_product_if_visible
     product = get_product_if_visible(db, current_user, org_id, product_id)
     if not product:
         return {}
+    # Dueño/administrador: la organización; gerente y demás, su sucursal (antes
+    # veían lo vendido del producto en todas las sucursales).
+    ambito = mv.ambito_sin_eleccion(current_user, org_id)
+    de_la_sucursal = [] if ambito.toda_la_org else [SalesDocument.branch_id == ambito.branch_id]
 
     # 2. Total Histórico (Quantity & Revenue)
     stats = db.query(
@@ -695,7 +708,8 @@ def get_product_analytics(
      .filter(
          SalesDocument.organization_id == org_id,
          ProductVariant.product_id == product_id,
-         SalesDocument.status == DocumentStatus.PAID
+         SalesDocument.status == DocumentStatus.PAID,
+         *de_la_sucursal,
      ).first()
 
     # 3. Tendencia Mensual (Últimos 12 meses)
@@ -709,7 +723,8 @@ def get_product_analytics(
          SalesDocument.organization_id == org_id,
          ProductVariant.product_id == product_id,
          SalesDocument.status == DocumentStatus.PAID,
-         SalesDocument.created_at >= one_year_ago
+         SalesDocument.created_at >= one_year_ago,
+         *de_la_sucursal,
      ).group_by("month").order_by("month").all()
 
     # Formatear tendencia
@@ -748,22 +763,16 @@ def export_dashboard_csv(
     if not end_date:
         end_date = _today_mx()
 
-    # --- Scope resolution (mirrors /dashboard) ---
-    is_hq_user = current_user.role in ["ADMINISTRADOR", "GERENTE", "DUEÑO"]
-    target_branch_id = current_user.branch_id
-    if is_hq_user:
-        if branch_id == 0:
-            target_branch_id = None
-        elif branch_id:
-            target_branch_id = branch_id
+    # --- Ámbito: el mismo de /dashboard (el gerente, siempre su sucursal) ---
+    ambito = mv.ambito_con_eleccion(db, current_user, org_id, branch_id)
 
     base_filters = [
         SalesDocument.organization_id == org_id,
         func.date(_mx(SalesDocument.created_at)) >= start_date,
         func.date(_mx(SalesDocument.created_at)) <= end_date,
     ]
-    if target_branch_id:
-        base_filters.append(SalesDocument.branch_id == target_branch_id)
+    if not ambito.toda_la_org:
+        base_filters.append(SalesDocument.branch_id == ambito.branch_id)
 
     sales_filters = base_filters + [SalesDocument.status == DocumentStatus.PAID]
 
@@ -817,8 +826,8 @@ def export_dashboard_csv(
         StockOnHand.qty_on_hand <= umbral_poca_existencia(db, org_id),
         Product.is_active == True,
     )
-    if not _is_admin(current_user) and current_user.branch_id:
-        _low_q = _low_q.filter(StockOnHand.branch_id == current_user.branch_id)
+    if not ambito.toda_la_org:
+        _low_q = _low_q.filter(StockOnHand.branch_id == ambito.branch_id)
     low_stock = _low_q.order_by(StockOnHand.qty_on_hand.asc()).limit(10).all()
 
     # --- Build CSV ---

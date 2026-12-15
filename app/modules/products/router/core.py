@@ -45,7 +45,7 @@ from app.modules.products.services import actualizar_producto, crear_producto, d
 from app.modules.products.services import web as web_svc
 from app.modules.products.filtros_avanzados import aplicar_filtros_avanzados
 
-from ._shared import _PRODUCT_ADVANCED_ROLES, _ROLES_FOTOS, _compute_product_read
+from ._shared import _PRODUCT_ADVANCED_ROLES, _ROLES_FOTOS, _compute_product_read, exigir_rol_de_catalogo
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +200,7 @@ def create_product(
 ):
     """Alta de producto. La lógica vive en `services.crear_producto`; aquí
     solo se confirma la transacción y se serializa la respuesta."""
+    exigir_rol_de_catalogo(current_user, "dar de alta productos")
     try:
         producto = crear_producto(db, org_id, current_user, prod_in)
         db.commit()

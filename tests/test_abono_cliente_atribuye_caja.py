@@ -15,6 +15,10 @@ from decimal import Decimal
 from app.models.cash import CashSession
 from app.models.sales import DocumentStatus, Payment, SalesDocument
 from app.services.cash_reconciliation import compute_expected_cash
+import pytest
+
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
 
 
 def test_el_abono_cuenta_en_la_caja_de_hoy(

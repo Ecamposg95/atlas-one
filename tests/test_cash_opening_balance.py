@@ -12,6 +12,9 @@ import pytest
 from app.models.cash import CashMovement, CashSession
 from app.models.cash_audit import CashAuditLog
 
+# require_module es candado también para el admin (hueco 7, RBAC.md §5).
+pytestmark = pytest.mark.usefixtures("modulos_de_tienda")
+
 
 class TestSaldoInicial:
     def test_abrir_con_caja_abierta_avisa_en_vez_de_ignorar(

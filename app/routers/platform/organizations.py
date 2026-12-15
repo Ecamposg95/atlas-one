@@ -24,15 +24,15 @@ from ._shared import (
 
 router = APIRouter()
 
-# Campos de `PUT /organizations/{id}` que solo cambia SUPERADMIN. `ai_modelos`
-# y `ai_tokens_dia` quedan reservados desde ya para cuando el schema los traiga.
-_SOLO_SUPERADMIN = {"plan", "ai_modelos", "ai_tokens_dia"}
+# Toda escritura de este archivo exige SUPERADMIN (hueco 10 de docs/RBAC.md
+# §5, 2026-12-11); SUPPORT solo lee. Antes SUPPORT editaba la ficha salvo el
+# plan; ahora no edita nada.
 
 
 # --- Organizations CRUD ---
 
 @router.post("/organizations", response_model=OrganizationRead)
-def create_organization(org: OrganizationCreate, db: Session = Depends(get_db)):
+def create_organization(org: OrganizationCreate, db: Session = Depends(get_db), _su: User = Depends(require_superadmin)):
     import logging
     log = logging.getLogger(__name__)
     payload = org.model_dump()
@@ -90,7 +90,7 @@ def read_organization(org_id: int, db: Session = Depends(get_db)):
     return org
 
 @router.put("/organizations/{org_id}", response_model=OrganizationRead)
-def update_organization(org_id: int, org_in: OrganizationUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_platform_admin)):
+def update_organization(org_id: int, org_in: OrganizationUpdate, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
     import logging
     log = logging.getLogger(__name__)
     db_org = db.query(Organization).filter(Organization.id == org_id).first()
@@ -98,20 +98,6 @@ def update_organization(org_id: int, org_in: OrganizationUpdate, db: Session = D
         raise HTTPException(status_code=404, detail="Organization not found")
 
     update_data = org_in.model_dump(exclude_unset=True)
-    # El plan es dinero: mueve topes, módulos de crecimiento y la suscripción.
-    # SUPPORT sigue editando lo demás; estos campos son solo de SUPERADMIN. Se
-    # rechaza la petición entera (no se descarta el campo en silencio) para
-    # que quien la mandó sepa que el plan no cambió.
-    from app.models.users import PlatformRole
-    reservados = sorted(_SOLO_SUPERADMIN & update_data.keys())
-    if reservados and current_user.platform_role != PlatformRole.SUPERADMIN:
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                f"Solo SUPERADMIN puede cambiar: {', '.join(reservados)}. "
-                "Quita esos campos para guardar el resto o pídeselo a un SUPERADMIN."
-            ),
-        )
     applied = {k: v for k, v in update_data.items() if k in _ORG_UPDATE_FIELDS}
     if "plan" in applied:
         try:
@@ -589,7 +575,7 @@ def org_dependencies(org_id: int, db: Session = Depends(get_db)):
     }
 
 @router.post("/organizations/{org_id}/archive")
-def archive_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_platform_admin)):
+def archive_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
@@ -601,7 +587,7 @@ def archive_organization(org_id: int, db: Session = Depends(get_db), current_use
     return {"message": "Organization archived", "is_active": False, "status": "ARCHIVED"}
 
 @router.post("/organizations/{org_id}/unarchive")
-def unarchive_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_platform_admin)):
+def unarchive_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
@@ -613,7 +599,7 @@ def unarchive_organization(org_id: int, db: Session = Depends(get_db), current_u
     return {"message": "Organization restored", "is_active": True, "status": "ACTIVE"}
 
 @router.post("/organizations/{org_id}/suspend")
-def suspend_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_platform_admin)):
+def suspend_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
@@ -624,7 +610,7 @@ def suspend_organization(org_id: int, db: Session = Depends(get_db), current_use
     return {"message": "Organization suspended", "status": org.status}
 
 @router.post("/organizations/{org_id}/activate")
-def activate_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_platform_admin)):
+def activate_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
@@ -722,7 +708,7 @@ def export_organization_data(org_id: int, db: Session = Depends(get_db), current
 # --- 4. INDUSTRY & PRESETS (MdM) ---
 
 @router.patch("/organizations/{org_id}/industry")
-def update_org_industry(org_id: int, industry_type: str, db: Session = Depends(get_db), current_user: User = Depends(require_platform_admin)):
+def update_org_industry(org_id: int, industry_type: str, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
     from app.models.organization import IndustryType
     from app.models.platform import PlatformAuditLog
     import json
@@ -752,7 +738,7 @@ def update_org_industry(org_id: int, industry_type: str, db: Session = Depends(g
     return {"message": "Industry updated", "industry_type": org.industry_type}
 
 @router.post("/organizations/{org_id}/apply-preset")
-def apply_org_preset(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_platform_admin)):
+def apply_org_preset(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
     """
     Applies the module preset corresponding to the organization's industry type.
     """
@@ -823,7 +809,7 @@ def toggle_org_module(
     module_key: str,
     enable: bool,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_platform_admin)
+    current_user: User = Depends(require_superadmin)
 ):
     from app.models.modules import OrganizationModule
     from app.models.platform import PlatformAuditLog
@@ -960,7 +946,7 @@ def get_upsell_recommendations(
 def reset_organization_preset(
     org_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_platform_admin)
+    current_user: User = Depends(require_superadmin)
 ):
     """
     Resets an organization's preset configuration.

@@ -19,15 +19,34 @@ from app.schemas.logistics import (
 )
 from app.core.security import get_current_user
 from app.core.tenant_context import get_current_active_organization
+from app.models.users import User
+from app.services.metricas_ventas import ve_costos
 
 router = APIRouter()
+
+
+def _exigir_su_sucursal(user: User, branch_id) -> None:
+    """Administrador, dueño y superadmin mueven entre cualquier sucursal de la
+    organización; los demás solo piden para, surten desde y reciben en la suya
+    (docs/RBAC.md §5, hueco 2). 403 si la sucursal no es la suya."""
+    if ve_costos(user):
+        return
+    if not user.branch_id or branch_id != user.branch_id:
+        raise HTTPException(403, "Solo puedes operar traspasos de tu sucursal.")
+
+
+def _sucursal_de_la_org(db: Session, org_id: int, branch_id) -> None:
+    if not db.query(Branch.id).filter(Branch.id == branch_id, Branch.organization_id == org_id).first():
+        raise HTTPException(404, "Sucursal no encontrada en tu organización.")
 
 @router.post("/", response_model=TransferOrderRead)
 def create_transfer_request(
     transfer_in: TransferOrderCreate,
     db: Session = Depends(get_db),
-    org_id: int = Depends(get_current_active_organization)
+    org_id: int = Depends(get_current_active_organization),
+    current_user: User = Depends(get_current_user),
 ):
+    _exigir_su_sucursal(current_user, transfer_in.requesting_branch_id)
     # A2-18: validar que requesting_branch_id pertenezca al tenant.
     branch_ok = db.query(Branch.id).filter(
         Branch.id == transfer_in.requesting_branch_id,
@@ -77,21 +96,44 @@ def create_transfer_request(
 @router.get("/", response_model=List[TransferOrderRead])
 def get_transfers(
     db: Session = Depends(get_db),
-    org_id: int = Depends(get_current_active_organization)
+    org_id: int = Depends(get_current_active_organization),
+    current_user: User = Depends(get_current_user),
 ):
-    return db.query(TransferOrder).filter(TransferOrder.organization_id == org_id).all()
+    """Oficina: todos los traspasos de la organización. Los demás: los que pidió
+    su sucursal o que se surten desde ella."""
+    q = db.query(TransferOrder).filter(TransferOrder.organization_id == org_id)
+    if not ve_costos(current_user):
+        surtidos_desde_la_suya = db.query(TransferFulfillment.transfer_id).filter(
+            TransferFulfillment.organization_id == org_id,
+            TransferFulfillment.source_branch_id == current_user.branch_id,
+        )
+        q = q.filter(
+            (TransferOrder.requesting_branch_id == current_user.branch_id)
+            | TransferOrder.id.in_(surtidos_desde_la_suya)
+        )
+    return q.all()
 
 @router.post("/{id}/fulfill", response_model=TransferFulfillmentRead)
 def fulfill_transfer(
     id: int,
     fulfillment_in: TransferFulfillmentCreate,
     db: Session = Depends(get_db),
-    org_id: int = Depends(get_current_active_organization)
+    org_id: int = Depends(get_current_active_organization),
+    current_user: User = Depends(get_current_user),
 ):
     order = db.query(TransferOrder).filter(TransferOrder.id == id, TransferOrder.organization_id == org_id).first()
     if not order:
         raise HTTPException(404, "Transfer order not found")
-        
+    # La sucursal que surte debe ser de la organización (antes no se validaba)
+    # y, para quien no es de oficina, la suya.
+    _sucursal_de_la_org(db, org_id, fulfillment_in.source_branch_id)
+    _exigir_su_sucursal(current_user, fulfillment_in.source_branch_id)
+    # Hueco 6: cada renglón debe ser de ESTA orden. Un `transfer_line_id`
+    # ajeno sumaba lo recibido a la orden de otra tienda.
+    renglones = {l.id for l in order.lines}
+    if any(fl.transfer_line_id not in renglones for fl in fulfillment_in.lines):
+        raise HTTPException(404, "Renglón no encontrado en esta orden")
+
     new_fulfillment = TransferFulfillment(
         organization_id=org_id,
         transfer_id=id,
@@ -128,6 +170,7 @@ def ship_fulfillment(
     
     if not fulfillment:
         raise HTTPException(404, "Fulfillment not found")
+    _exigir_su_sucursal(current_user, fulfillment.source_branch_id)
     if fulfillment.status != FulfillmentStatus.PREPARED:
         raise HTTPException(400, "Only PREPARED fulfillments can be shipped")
         
@@ -185,6 +228,7 @@ def receive_fulfillment(
     
     if not fulfillment:
         raise HTTPException(404, "Fulfillment not found")
+    _exigir_su_sucursal(current_user, fulfillment.transfer.requesting_branch_id)
     if fulfillment.status != FulfillmentStatus.SHIPPED:
         raise HTTPException(400, "Only SHIPPED fulfillments can be received")
         

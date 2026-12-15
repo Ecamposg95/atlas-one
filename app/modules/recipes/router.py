@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.tenant_query import _resolve_org_id, get_tenant_scoped, scoped_query
+from app.core.tenant_refs import exigir_de_la_org, exigir_varios_de_la_org
+from app.models import ProductVariant
 from app.models import User
 from app.modules.recipes import services
 from app.modules.recipes.models import Recipe, RecipeIngredient
@@ -29,6 +31,10 @@ def _org_id(user: User) -> int:
 
 
 def _replace_ingredients(db: Session, recipe: Recipe, ingredients: List[IngredientCreate]) -> None:
+    # Hueco 6: un insumo de otra organización descontaba existencias ajenas al
+    # vender y `/cost` enseñaba su costo. Se valida antes de borrar nada.
+    exigir_varios_de_la_org(db, ProductVariant, [i.ingredient_variant_id for i in ingredients],
+                            recipe.organization_id, detalle="Insumo no encontrado")
     recipe.ingredients.clear()
     db.flush()
     for ing in ingredients:
@@ -67,6 +73,7 @@ def create_recipe(
     current_user: User = Depends(get_current_user),
 ):
     org_id = _org_id(current_user)
+    exigir_de_la_org(db, ProductVariant, payload.product_variant_id, org_id, detalle="Producto no encontrado")
     existing = (
         scoped_query(db, Recipe, current_user)
         .filter(Recipe.product_variant_id == payload.product_variant_id)

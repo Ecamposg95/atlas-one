@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.tenant_query import _resolve_org_id, get_tenant_scoped, scoped_query
+from app.core.tenant_refs import exigir_de_la_org
+from app.models import ProductVariant
+from app.models.organization import Branch
 from app.models import User
 from app.modules.bar import services
 from app.modules.bar.models import BarBottle, BottleStatus
@@ -52,8 +55,11 @@ def open_bottle(
     current_user: User = Depends(get_current_user),
 ):
     data = payload.model_dump()
+    org_id = _org_id(current_user)
+    exigir_de_la_org(db, Branch, data.get("branch_id"), org_id, detalle="Sucursal no encontrada")
+    exigir_de_la_org(db, ProductVariant, data.get("variant_id"), org_id, detalle="Producto no encontrado")
     bottle = BarBottle(
-        organization_id=_org_id(current_user),
+        organization_id=org_id,
         remaining_ml=data["full_volume_ml"],
         status=BottleStatus.OPEN,
         **data,
