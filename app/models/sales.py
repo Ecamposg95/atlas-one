@@ -47,7 +47,7 @@ class SalesDocument(Base, UUIDMixin, AuditMixin, TenantMixin):
     # TODO: Migrar a UUID en Fase 2
     branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False) # TODO: Migrate to UUID
     seller_id = Column(Integer, ForeignKey("users.id"), nullable=False) # TODO: Migrate to UUID
-    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=True) # TODO: Migrate to UUID
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=True, index=True) # TODO: Migrate to UUID
     customer_name = Column(String(255), nullable=True) # Free-text name for ticket
 
     # Track 1 (POS bug-fix): vincula la venta a la sesión de caja OPEN del cajero
@@ -137,7 +137,7 @@ class SalesLineItem(Base, UUIDMixin, AuditMixin, TenantMixin):
     __table_args__ = {'extend_existing': True}
 
     document_id = Column(String(36), ForeignKey("sales_documents.id"), nullable=False, index=True)
-    variant_id = Column(String(36), ForeignKey("product_variants.id"), nullable=False) # Ahora es UUID
+    variant_id = Column(String(36), ForeignKey("product_variants.id"), nullable=False, index=True) # Ahora es UUID
     
     description = Column(String) 
     quantity = Column(Float, nullable=False)
@@ -183,7 +183,7 @@ class Payment(Base, UUIDMixin, AuditMixin, TenantMixin):
     # Puede pertenecer a una venta específica O ser un abono a cuenta global (sales_document_id=null)
     sales_document_id = Column(String(36), ForeignKey("sales_documents.id"), nullable=True, index=True)
     
-    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=True) # Integer por ahora
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=True, index=True) # Integer por ahora
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True) # Integer por ahora
     
     amount = Column(Numeric(10, 2), nullable=False)

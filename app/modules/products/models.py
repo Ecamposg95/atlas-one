@@ -118,7 +118,7 @@ class ProductVariant(Base, UUIDMixin, AuditMixin, TenantMixin):
         {'extend_existing': True},
     )
 
-    product_id = Column(String(36), ForeignKey("products.id"), nullable=False)
+    product_id = Column(String(36), ForeignKey("products.id"), nullable=False, index=True)
 
     sku = Column(String, index=True)  # Removed unique=True
     barcode = Column(String, index=True, nullable=True)

@@ -133,6 +133,20 @@ def create_platform_admin_manual(
     }
 
 
+def _exigir_que_quede_un_superadmin(db: Session, user: User, nuevo: str, actor: User) -> None:
+    """Nadie se quita su propio SUPERADMIN ni deja la plataforma sin ninguno
+    (quedaría sin quién administrarla salvo por la base)."""
+    if user.platform_role != PlatformRole.SUPERADMIN or nuevo == "SUPERADMIN":
+        return
+    if user.id == actor.id:
+        raise HTTPException(409, "No puedes quitarte tu propio rol de SUPERADMIN: pídeselo a otro SUPERADMIN.")
+    otros = db.query(User).filter(
+        User.platform_role == PlatformRole.SUPERADMIN, User.is_active.is_(True), User.id != user.id,
+    ).count()
+    if otros == 0:
+        raise HTTPException(409, "Es el último SUPERADMIN activo: nombra otro antes de quitarle el rol.")
+
+
 @router.patch("/admins/{user_id}/role")
 def change_admin_role(
     user_id: int,
@@ -149,6 +163,7 @@ def change_admin_role(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(404, "Usuario no encontrado")
+    _exigir_que_quede_un_superadmin(db, user, body.platform_role, current_user)
     old_role = user.platform_role.value if hasattr(user.platform_role, 'value') else str(user.platform_role)
     user.platform_role = PlatformRole(body.platform_role)
     write_audit(db, actor_user_id=current_user.id, action="CHANGE_ADMIN_ROLE",
@@ -171,6 +186,7 @@ def revoke_platform_admin(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(404, "Usuario no encontrado")
+    _exigir_que_quede_un_superadmin(db, user, "NONE", current_user)
     user.platform_role = PlatformRole.NONE
     write_audit(db, actor_user_id=current_user.id, action="REVOKE_ADMIN",
                 entity_type="USER", entity_id=str(user.id))

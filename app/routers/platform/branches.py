@@ -150,153 +150,31 @@ def delete_branch(
         db.commit()
         return {"message": "Branch deleted successfully", "detached_users": detached_users}
 
-    from app.models.returns import SaleReturn, SaleReturnItem
-    from app.models.products import ProductBranchStatus
-    from app.models.inventory import InventoryMovement, StockOnHand
-    from app.models.abasto import PurchaseRecommendation
-    from app.models.hr import Employee, BranchAssignment, Attendance
-    from app.models.finance import Expense, PurchaseOrder
-    from app.models.logistics import (
-        TransferOrder, TransferOrderLine, TransferFulfillment, TransferFulfillmentLine,
-    )
+    # Con ventas NO se borra: llevarse ventas, pagos y devoluciones descuadra
+    # saldos de clientes, vales y reportes de la organización. Se archiva.
+    ventas = db.query(SalesDocument).filter(SalesDocument.branch_id == branch_id).count()
+    if ventas:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"La sucursal tiene {ventas} venta(s): borrarla descuadraría saldos de clientes, "
+                    "vales y reportes. Archívala en su lugar."),
+        )
 
-    deleted = {}
+    from app.services.borrado_en_cascada import BorradoBloqueado, borrar_sucursal
+
+    nombre, org_de_la_sucursal = db_branch.name, db_branch.organization_id
     try:
-        detached_users = db.query(User).filter(User.branch_id == branch_id).update(
-            {"branch_id": None}, synchronize_session=False
-        )
-        db.flush()
-
-        sale_ids = [r[0] for r in db.query(SalesDocument.id).filter(
-            SalesDocument.branch_id == branch_id
-        ).all()]
-        if sale_ids:
-            return_ids = [r[0] for r in db.query(SaleReturn.id).filter(
-                SaleReturn.sale_id.in_(sale_ids)
-            ).all()]
-            if return_ids:
-                deleted["sale_return_items"] = db.query(SaleReturnItem).filter(
-                    SaleReturnItem.return_id.in_(return_ids)
-                ).delete(synchronize_session=False)
-                db.flush()
-                deleted["sale_returns"] = db.query(SaleReturn).filter(
-                    SaleReturn.id.in_(return_ids)
-                ).delete(synchronize_session=False)
-                db.flush()
-            deleted["payments"] = db.query(Payment).filter(
-                Payment.sales_document_id.in_(sale_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-            deleted["sales_lines"] = db.query(SalesLineItem).filter(
-                SalesLineItem.document_id.in_(sale_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-        deleted["sale_returns_branch"] = db.query(SaleReturn).filter(
-            SaleReturn.branch_id == branch_id
-        ).delete(synchronize_session=False)
-        db.flush()
-        deleted["sales"] = db.query(SalesDocument).filter(
-            SalesDocument.branch_id == branch_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        session_ids = [r[0] for r in db.query(CashSession.id).filter(
-            CashSession.branch_id == branch_id
-        ).all()]
-        if session_ids:
-            deleted["cash_movements"] = db.query(CashMovement).filter(
-                CashMovement.session_id.in_(session_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-            db.query(SaleReturn).filter(SaleReturn.cash_session_id.in_(session_ids)).update(
-                {"cash_session_id": None}, synchronize_session=False
-            )
-            db.flush()
-            deleted["cash_sessions"] = db.query(CashSession).filter(
-                CashSession.id.in_(session_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-
-        deleted["product_branch_status"] = db.query(ProductBranchStatus).filter(
-            ProductBranchStatus.branch_id == branch_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        deleted["inventory_movements"] = db.query(InventoryMovement).filter(
-            (InventoryMovement.branch_id == branch_id)
-            | (InventoryMovement.from_branch_id == branch_id)
-            | (InventoryMovement.to_branch_id == branch_id)
-        ).delete(synchronize_session=False)
-        deleted["stock_on_hand"] = db.query(StockOnHand).filter(
-            StockOnHand.branch_id == branch_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        deleted["purchase_recommendations"] = db.query(PurchaseRecommendation).filter(
-            PurchaseRecommendation.branch_id == branch_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        transfer_ids = [r[0] for r in db.query(TransferOrder.id).filter(
-            TransferOrder.requesting_branch_id == branch_id
-        ).all()]
-        from sqlalchemy import or_
-        ful_filter = TransferFulfillment.source_branch_id == branch_id
-        if transfer_ids:
-            ful_filter = or_(ful_filter, TransferFulfillment.transfer_id.in_(transfer_ids))
-        ful_ids = [r[0] for r in db.query(TransferFulfillment.id).filter(ful_filter).all()]
-        if ful_ids:
-            deleted["transfer_fulfillment_lines"] = db.query(TransferFulfillmentLine).filter(
-                TransferFulfillmentLine.fulfillment_id.in_(ful_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-            deleted["transfer_fulfillments"] = db.query(TransferFulfillment).filter(
-                TransferFulfillment.id.in_(ful_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-        if transfer_ids:
-            deleted["transfer_order_lines"] = db.query(TransferOrderLine).filter(
-                TransferOrderLine.transfer_id.in_(transfer_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-            deleted["transfer_orders"] = db.query(TransferOrder).filter(
-                TransferOrder.id.in_(transfer_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-
-        deleted["attendances"] = db.query(Attendance).filter(
-            Attendance.branch_id == branch_id
-        ).delete(synchronize_session=False)
-        deleted["branch_assignments"] = db.query(BranchAssignment).filter(
-            BranchAssignment.branch_id == branch_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        db.query(Employee).filter(Employee.base_branch_id == branch_id).update(
-            {"base_branch_id": None}, synchronize_session=False
-        )
-        db.flush()
-
-        db.query(Expense).filter(Expense.branch_id == branch_id).update(
-            {"branch_id": None}, synchronize_session=False
-        )
-        db.query(PurchaseOrder).filter(PurchaseOrder.branch_id == branch_id).update(
-            {"branch_id": None}, synchronize_session=False
-        )
-        db.flush()
-
-        db.delete(db_branch)
-        db.flush()
-
+        deleted = borrar_sucursal(db, branch_id, org_de_la_sucursal)
         _audit(db, current_user.id, "HARD_DELETE_BRANCH", "BRANCH", branch_id,
-               _json.dumps({"name": db_branch.name, "org_id": db_branch.organization_id,
-                            "detached_users": detached_users, "deleted": deleted}, default=str))
+               _json.dumps({"name": nombre, "org_id": org_de_la_sucursal, "deleted": deleted}, default=str))
         db.commit()
         return {
-            "message": f"Branch {db_branch.name} hard-deleted with cascade",
-            "detached_users": detached_users,
+            "message": f"Sucursal {nombre} eliminada definitivamente",
             "deleted": deleted,
         }
+    except BorradoBloqueado as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
     except HTTPException:
         db.rollback()
         raise

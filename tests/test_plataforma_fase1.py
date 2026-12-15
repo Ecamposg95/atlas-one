@@ -13,6 +13,12 @@ from app.routers.platform._shared import fallo_de_borrado
     ("sales_lines", "document_id", "ix_sales_lines_document_id"),
     ("payments", "sales_document_id", "ix_payments_sales_document_id"),
     ("sale_returns", "sale_id", "ix_sale_returns_sale_id"),
+    # Fase 2: medidas al ensayar el borrado de organizaciones en una copia.
+    ("inventory_movements", "variant_id", "ix_inventory_movements_variant_id"),
+    ("sales_lines", "variant_id", "ix_sales_lines_variant_id"),
+    ("product_variants", "product_id", "ix_product_variants_product_id"),
+    ("sales_documents", "customer_id", "ix_sales_documents_customer_id"),
+    ("payments", "customer_id", "ix_payments_customer_id"),
 ])
 def test_llaves_hacia_la_venta_tienen_indice(db, tabla, columna, indice):
     # Medido en producción: sin estos índices, sales_lines llevaba 8,500
