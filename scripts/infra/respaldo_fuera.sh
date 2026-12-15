@@ -2,7 +2,7 @@
 # respaldo_fuera.sh — copia cifrada de los dumps del día a un bucket fuera del servidor.
 #
 # Corre en el VPS (atlas-prod-01) después de /srv/backups/pg_backup.sh (03:30), por
-# /etc/cron.d/respaldo-fuera (04:15). Detalle y alta única en docs/infra/ionos-vps.md,
+# /etc/cron.d/respaldo-fuera (04:15). Detalle y alta única en docs/infra/README.md,
 # "Respaldos fuera del servidor".
 #
 # Qué hace, en orden:

@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react'
 // la API) pero se construye sola en `dist-wms/` y se publica como archivos
 // estáticos: desplegarla NO reinicia el backend. La API es la misma; el proxy
 // del servidor manda `/api` y `/static` a `atlas-one-prod`.
-// Detalle: docs/infra/wms-subdominio.md
+// Detalle: docs/infra/README.md
 export default defineConfig({
   root: 'wms',
   publicDir: false,

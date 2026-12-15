@@ -4,7 +4,7 @@
 > VPS IONOS (`https://app.atlasone.com.mx`), desplegado automáticamente por CI/CD en
 > cada push a `main` — ver [`docs/DEPLOY.md`](docs/DEPLOY.md). Railway dejó de servir a
 > Novedades Kaory ese día; el proyecto de Railway sigue existiendo (por `rmazh`, ver
-> [`docs/infra/deployment-map.md`](docs/infra/deployment-map.md)) pero **no** es la
+> [`docs/infra/README.md`](docs/infra/README.md)) pero **no** es la
 > puerta de Atlas One. Se conserva esta guía porque el significado de cada variable de
 > entorno y el comportamiento de `railway_init.py` siguen siendo los mismos en el VPS —
 > solo cambió dónde se capturan las variables y quién dispara el build.
@@ -276,7 +276,7 @@ Healthcheck → ✅ Deploy completo
 | `staging` | VPS IONOS (`app.atlasone.com.mx`) | No (rsync manual) |
 
 El entorno `staging` de Railway se eliminó el 2026-07-28; su contenido corre
-ahora en el VPS. Ver [`docs/infra/deployment-map.md`](docs/infra/deployment-map.md).
+ahora en el VPS. Ver [`docs/infra/README.md`](docs/infra/README.md).
 
 ---
 
