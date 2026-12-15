@@ -206,9 +206,9 @@ function TarjetaPlan({ plan, ocultos }: { plan: PlanOrg; ocultos: string[] }) {
     <div
       data-testid="tarjeta-plan"
       style={{
-        background: 'var(--p-surface)',
-        border: '1px dashed var(--p-border)',
-        borderRadius: 6,
+        background: 'var(--dax-card)',
+        border: '1px dashed var(--dax-border)',
+        borderRadius: 16,
         padding: 16,
         display: 'flex',
         flexDirection: 'column',
@@ -229,9 +229,9 @@ function TarjetaPlan({ plan, ocultos }: { plan: PlanOrg; ocultos: string[] }) {
 function Widget({ icon, title, description, cta, ctaUrl, beta }: WidgetProps) {
   return (
     <div style={{
-      background: 'var(--p-surface)',
-      border: '1px solid var(--p-border)',
-      borderRadius: 6,
+      background: 'var(--dax-card)',
+      border: '1px solid var(--dax-border-dim)',
+      borderRadius: 16,
       padding: 16,
       display: 'flex',
       flexDirection: 'column',
@@ -241,7 +241,7 @@ function Widget({ icon, title, description, cta, ctaUrl, beta }: WidgetProps) {
         <span style={{
           width: 32, height: 32, borderRadius: 6,
           background: 'rgba(196, 69, 5,0.12)',
-          color: 'var(--p-teal)',
+          color: 'var(--dax-accent-text)',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -249,7 +249,7 @@ function Widget({ icon, title, description, cta, ctaUrl, beta }: WidgetProps) {
         }}>
           <i className={`fa-solid ${icon}`} />
         </span>
-        <strong style={{ fontSize: 13 }}>{title}</strong>
+        <strong style={{ fontSize: 13, color: 'var(--dax-text)' }}>{title}</strong>
         {beta && (
           <span style={{
             marginLeft: 'auto',
@@ -270,7 +270,7 @@ function Widget({ icon, title, description, cta, ctaUrl, beta }: WidgetProps) {
         to={ctaUrl}
         style={{
           fontSize: 12,
-          color: 'var(--p-teal)',
+          color: 'var(--dax-accent-text)',
           textDecoration: 'none',
           fontWeight: 600,
           marginTop: 'auto',

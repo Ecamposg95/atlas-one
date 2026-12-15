@@ -78,6 +78,12 @@
     --dax-btn-bg:      #17162B;
     --dax-btn-fg:      #F4F4F8;
     --dax-btn-bg-hover:#2E2B5F;
+    /* Rótulos (encabezados de tabla, títulos de sección, etiquetas de cifra):
+       en Niebla van en mono con poco espaciado, como en el WMS; en Horizon
+       se quedan en Inter (`initial` deja actuar el valor de cada clase). */
+    --dax-rotulo-font:     var(--font-mono);
+    --dax-rotulo-tracking: 0.06em;
+    --dax-rotulo-peso:     400;
     /* Luz ambiental del lienzo: ember arriba a la derecha, índigo abajo a
        la izquierda y un velo de bruma. Con grano. */
     --dax-ambiente:
@@ -196,6 +202,9 @@
     --dax-btn-bg:      #F5F2EE;
     --dax-btn-fg:      #050505;
     --dax-btn-bg-hover:#FFFFFF;
+    --dax-rotulo-font:     initial;
+    --dax-rotulo-tracking: initial;
+    --dax-rotulo-peso:     initial;
     --dax-ambiente:
       radial-gradient(64rem 36rem at 94% -12%, rgba(255, 106, 31, 0.24), transparent 62%),
       radial-gradient(52rem 30rem at -8% 112%, rgba(122, 36, 10, 0.38), transparent 60%);
@@ -596,11 +605,12 @@
      El resalte al pasar es neutro: el naranja queda para el dato clave. */
   .dax-table { width: 100%; border-collapse: collapse; }
   .dax-table th {
+    font-family: var(--dax-rotulo-font, inherit);
     font-size: 0.6875rem;
-    font-weight: 500;
+    font-weight: var(--dax-rotulo-peso, 500);
     color: var(--dax-text-faint);
     text-transform: uppercase;
-    letter-spacing: 0.14em;
+    letter-spacing: var(--dax-rotulo-tracking, 0.14em);
     padding: 0.875rem 1.25rem 0.75rem;
     border-bottom: 1px solid var(--dax-border-dim);
     text-align: left;
@@ -652,17 +662,19 @@
 
   /* ─── Tipografía corporativa ────────────────────── */
   .dax-section-title {
+    font-family: var(--dax-rotulo-font, inherit);
     font-size: 0.625rem;
-    font-weight: 500;
+    font-weight: var(--dax-rotulo-peso, 500);
     text-transform: uppercase;
-    letter-spacing: 0.22em;
+    letter-spacing: var(--dax-rotulo-tracking, 0.22em);
     color: var(--dax-text-faint);
   }
   .dax-kpi-label {
+    font-family: var(--dax-rotulo-font, inherit);
     font-size: 0.6rem;
-    font-weight: 500;
+    font-weight: var(--dax-rotulo-peso, 500);
     text-transform: uppercase;
-    letter-spacing: 0.2em;
+    letter-spacing: var(--dax-rotulo-tracking, 0.2em);
     color: var(--dax-text-faint);
   }
   .dax-kpi-value {
