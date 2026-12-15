@@ -174,3 +174,81 @@ def test_m4_el_cajero_sigue_corrigiendo_su_propio_fondo(
     assert r.status_code == 200, r.text
     db.refresh(session)
     assert session.opening_balance == Decimal("777.00")
+
+
+# ---------------------------------------------------------------- M-5
+# Doble cierre del mismo turno. `with_for_update()` es un no-op en SQLite: la
+# exclusión real la prueba `scripts/prueba_concurrencia_ventas.py` (escenario
+# «cierre») contra Postgres. Aquí: que el candado siga puesto y que el cierre
+# no se fíe de la copia que el endpoint cargó antes de tomarlo.
+def test_m5_el_cierre_toma_candado_de_la_sesion_y_relee_la_fila(db):
+    import inspect
+
+    from sqlalchemy.dialects import postgresql
+
+    from app.routers import cash as cash_router
+
+    src = "".join(inspect.getsource(cash_router._apply_close_to_session).split())
+    candado = src.find("_lock_cash_session_query(db.query(CashSession)")
+    assert candado != -1, "el cierre debe bloquear la fila del turno"
+    assert ".populate_existing()" in src[candado:candado + 200]
+    assert candado < src.find("session.status=CashSessionStatus.CLOSED")
+
+    q = cash_router._lock_cash_session_query(
+        db.query(CashSession).filter(CashSession.id == 1))
+    assert "FOR UPDATE" in str(q.statement.compile(dialect=postgresql.dialect()))
+
+
+def test_m5_el_segundo_cierre_no_usa_la_copia_vieja_del_turno(
+    db, org, branch_a, cajero_a
+):
+    """El segundo de dos cierres simultáneos obtiene el candado con el turno ya
+    cargado como OPEN. Sin releer, lo volvía a cerrar: pisaba el conteo y la
+    diferencia del primero y dejaba dos SESSION_CLOSED. Se reproduce sin hilos:
+    la sesión de SQLAlchemy tiene la copia vieja y la base ya dice CLOSED."""
+    from datetime import datetime, timezone
+
+    import pytest
+    from fastapi import HTTPException
+
+    from app.models.cash_audit import CashAuditEvent, CashAuditLog
+    from app.routers import cash as cash_router
+
+    session = _abrir(db, org, branch_a, cajero_a)
+    copia = db.query(CashSession).filter(CashSession.id == session.id).one()
+    assert copia.status == CashSessionStatus.OPEN
+
+    # El primer cierre ya se confirmó (otra transacción): la copia no se entera.
+    db.query(CashSession).filter(CashSession.id == session.id).update({
+        "status": CashSessionStatus.CLOSED,
+        "closed_at": datetime.now(timezone.utc),
+        "closing_balance": Decimal("100"),
+        "difference": Decimal("0"),
+    }, synchronize_session=False)
+    assert copia.status == CashSessionStatus.OPEN
+
+    with pytest.raises(HTTPException) as exc:
+        cash_router._apply_close_to_session(db, copia, cajero_a, Decimal("40"), "segundo")
+    assert exc.value.status_code == 409
+
+    db.expire_all()
+    cerrada = db.query(CashSession).filter(CashSession.id == session.id).one()
+    assert cerrada.closing_balance == Decimal("100")
+    assert db.query(CashAuditLog).filter(
+        CashAuditLog.session_id == session.id,
+        CashAuditLog.event_type == CashAuditEvent.SESSION_CLOSED,
+    ).count() == 0
+
+
+def test_m5_cerrar_dos_veces_por_close_guided_da_409(
+    client, db, org, branch_a, cajero_a, auth_cajero_a
+):
+    session = _abrir(db, org, branch_a, cajero_a)
+    url = f"/api/cash/sessions/{session.id}/close-guided"
+    cuerpo = {"counted_cash": "100.00", "notes": "cierre"}
+    r1 = client.post(url, json=cuerpo, headers=_h(auth_cajero_a, org))
+    assert r1.status_code == 200, r1.text
+    r2 = client.post(url, json={**cuerpo, "counted_cash": "40.00"}, headers=_h(auth_cajero_a, org))
+    assert r2.status_code == 409
+    db.refresh(session)
+    assert session.closing_balance == Decimal("100.00")

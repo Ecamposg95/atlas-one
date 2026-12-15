@@ -11,11 +11,12 @@ DESECHABLE y cuenta que paso:
   4. cotizacion   la misma cotizacion se convierte en venta dos veces a la vez
   5. devolucion   la misma devolucion se aprueba dos veces a la vez
   6. cancelar vs. aprobar   se cancela la venta mientras se aprueba su devolucion
+  7. cierre       el mismo turno de caja se cierra dos veces a la vez
 
 Sin candados: se venden 2 piezas habiendo 1 (la existencia queda en 0 por
 actualizacion perdida, no en negativo: lo vendido no cuadra con lo descontado),
-la cancelacion repone el stock dos veces, el ticket se cobra dos veces y la
-cotizacion se cobra dos veces.
+la cancelacion repone el stock dos veces, el ticket se cobra dos veces, la
+cotizacion se cobra dos veces y el segundo cierre pisa el conteo del primero.
 
 NUNCA contra produccion: escribe datos. El script se niega a correr si la base
 no es Postgres, si falta `--base-desechable` o si ya hay ventas que no creo el
@@ -107,6 +108,7 @@ def main() -> int:
     from app.core.security import create_access_token, get_password_hash
     from app.main import app
     from app.models.cash import CashSession
+    from app.models.cash_audit import CashAuditEvent, CashAuditLog
     from sqlalchemy import text
 
     from app.models.inventory import InventoryMovement, MovementType, StockOnHand
@@ -170,6 +172,7 @@ def main() -> int:
     db.commit()
     org_id, stock_id, cliente_id, sku = org.id, existencia.id, cliente.id, var.sku
     variante_id = var.id
+    suc_id = suc.id
     db.close()
 
     clientes_http = [TestClient(app), TestClient(app)]
@@ -191,7 +194,7 @@ def main() -> int:
         return clientes_http[i].post("/api/sales/", json=cuerpo, headers=cabeceras[i])
 
     anomalias = {"venta": 0, "cancelacion": 0, "abono": 0, "cotizacion": 0,
-                 "devolucion": 0, "cancelar_vs_aprobar": 0}
+                 "devolucion": 0, "cancelar_vs_aprobar": 0, "cierre": 0}
     errores_500 = 0
 
     # ── 1. Dos cajas, la ultima pieza ──────────────────────────────────────
@@ -345,6 +348,43 @@ def main() -> int:
                   f"la devolucion se aprobo sobre una venta ya cancelada; "
                   f"existencia final={leer_stock()}")
 
+    # ── 7. Doble cierre del mismo turno (auditoria 2026-09-22, M5) ────────
+    # Turno de una tercera cajera: los dos gerentes lo cierran a la vez, con
+    # conteos distintos. Debe quedar un solo cierre y el conteo del ganador.
+    s = SessionLocal()
+    cajera = User(username=f"conc_{marca}_3", password_hash=get_password_hash("x"),
+                  role=Role.CAJERO, branch_id=suc_id, is_active=True)
+    s.add(cajera); s.flush()
+    s.add(UserOrganization(user_id=cajera.id, organization_id=org_id,
+                           org_role="MEMBER", is_active=True))
+    s.commit(); cajera_id = cajera.id; s.close()
+    for ronda in range(args.rondas):
+        s = SessionLocal()
+        turno = CashSession(user_id=cajera_id, branch_id=suc_id, organization_id=org_id,
+                            opening_balance=Decimal("0"), status="OPEN")
+        s.add(turno); s.commit(); turno_id = turno.id; s.close()
+        url = f"/api/cash/sessions/{turno_id}/close-guided"
+        rs = _dos_a_la_vez([
+            lambda: clientes_http[0].post(url, headers=cabeceras[0],
+                                          json={"counted_cash": "10.00", "notes": "uno"}),
+            lambda: clientes_http[1].post(url, headers=cabeceras[1],
+                                          json={"counted_cash": "20.00", "notes": "dos"}),
+        ])
+        errores_500 += sum(1 for c in _codigos(rs) if c in ("EXC", 500))
+        s = SessionLocal()
+        cierres = s.query(CashAuditLog).filter(
+            CashAuditLog.session_id == turno_id,
+            CashAuditLog.event_type == CashAuditEvent.SESSION_CLOSED,
+        ).count()
+        conteo = s.query(CashSession.closing_balance).filter(CashSession.id == turno_id).scalar()
+        s.close()
+        ganadores = [i for i, r in enumerate(rs) if _ok(r)]
+        esperado = {0: Decimal("10.00"), 1: Decimal("20.00")}.get(ganadores[0]) if len(ganadores) == 1 else None
+        if len(ganadores) != 1 or cierres != 1 or Decimal(str(conteo)) != esperado:
+            anomalias["cierre"] += 1
+            print(f"  [cierre {ronda}] respuestas={_codigos(rs)} cierres en bitacora={cierres} "
+                  f"(debia ser 1), conteo guardado={conteo}")
+
     s = SessionLocal()
     total_ventas = s.query(SalesDocument).filter(SalesDocument.organization_id == org_id).count()
     s.close()
@@ -356,6 +396,7 @@ def main() -> int:
     print(f"  doble conversion de cotizacion: {anomalias['cotizacion']} de {args.rondas}")
     print(f"  doble aprobacion de devolucion: {anomalias['devolucion']} de {args.rondas}")
     print(f"  cancelar vs. aprobar devolucion: {anomalias['cancelar_vs_aprobar']} de {args.rondas}")
+    print(f"  doble cierre del mismo turno  : {anomalias['cierre']} de {args.rondas}")
     print(f"  respuestas 500 / excepciones  : {errores_500}")
     hubo = any(anomalias.values()) or errores_500
     print("RESULTADO:", "ANOMALIAS DE CONCURRENCIA" if hubo else "OK, sin anomalias")
