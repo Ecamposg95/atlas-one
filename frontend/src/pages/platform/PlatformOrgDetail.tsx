@@ -263,6 +263,9 @@ export function PlatformOrgDetail() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [planUso, setPlanUso] = useState<PlanUso | null>(null)
   const [planPendiente, setPlanPendiente] = useState<string | null>(null)
+  // Apagar un módulo de una tienda viva (p. ej. `pos`) puede dejarla sin vender:
+  // se confirma. Encenderlo sigue siendo un clic.
+  const [moduloPorApagar, setModuloPorApagar] = useState<string | null>(null)
   const [cambiandoPlan, setCambiandoPlan] = useState(false)
   const [cambiandoPerfil, setCambiandoPerfil] = useState(false)
   const [upsellLoading, setUpsellLoading] = useState(false)
@@ -386,6 +389,8 @@ export function PlatformOrgDetail() {
   // ── Module toggle ──────────────────────────────────────────────────────
   const toggleModule = async (key: string, current: boolean) => {
     if (togglingModule) return
+    if (current && moduloPorApagar !== key) { setModuloPorApagar(key); return }
+    setModuloPorApagar(null)
     setTogglingModule(key)
     setModules(prev => prev.map(m => m.key === key ? { ...m, is_enabled: !current } : m))
     try {
@@ -417,10 +422,16 @@ export function PlatformOrgDetail() {
   const onSelectPlan = (nuevo: string) => {
     const actual = org?.plan ?? 'FREE'
     if (nuevo === actual) return
-    const idx = (k: string) => plans.findIndex(p => p.clave === k)
-    if (idx(nuevo) < idx(actual)) setPlanPendiente(nuevo)
-    else aplicarPlan(nuevo)
+    // Todo cambio de plan se confirma: subir también mueve la suscripción.
+    setPlanPendiente(nuevo)
   }
+  const idxPlan = (k: string | null | undefined) => plans.findIndex(p => p.clave === k)
+  const sentidoPlan: 'baja' | 'sube' | 'cambia' = (() => {
+    const a = idxPlan(org?.plan ?? 'FREE'), n = idxPlan(planPendiente)
+    if (a < 0 || n < 0) return 'cambia'
+    return n < a ? 'baja' : 'sube'
+  })()
+  const nombrePlan = (k: string | null) => plans.find(p => p.clave === k)?.nombre ?? k ?? ''
 
   // ── Perfil de interfaz (modo básico) ───────────────────────────────────
   // Solo cambia qué se MUESTRA; la tienda lo ve al recargar (vuelve a pedir /me/context).
@@ -1342,12 +1353,24 @@ export function PlatformOrgDetail() {
       {/* ── Apply preset confirms ─────────────────────────────────────── */}
       <SimpleConfirm
         open={planPendiente !== null}
-        title="Bajar de plan"
-        message="No se apaga ningún módulo; solo cambian los topes para altas nuevas. Los módulos que el plan nuevo no cubre quedarán marcados como fuera de plan."
-        confirmLabel={cambiandoPlan ? 'Cambiando…' : 'Bajar de plan'}
+        title={`${sentidoPlan === 'baja' ? 'Bajar' : sentidoPlan === 'sube' ? 'Subir' : 'Cambiar'} a ${nombrePlan(planPendiente)} — ${org?.name ?? ''}`}
+        message={sentidoPlan === 'baja'
+          ? 'No se apaga ningún módulo; solo cambian los topes para altas nuevas. Los módulos que el plan nuevo no cubre quedarán marcados como fuera de plan. Si tiene suscripción, su plan se mueve junto (el precio pactado no cambia).'
+          : 'Cambian los topes de usuarios y sucursales y los módulos que el plan permite. Si tiene suscripción, su plan se mueve junto (el precio pactado no cambia).'}
+        confirmLabel={cambiandoPlan ? 'Cambiando…' : 'Cambiar plan'}
         busy={cambiandoPlan}
         onClose={() => setPlanPendiente(null)}
         onConfirm={() => planPendiente && aplicarPlan(planPendiente)}
+      />
+
+      <SimpleConfirm
+        open={moduloPorApagar !== null}
+        title={`Apagar ${modules.find(m => m.key === moduloPorApagar)?.name ?? moduloPorApagar ?? ''} en ${org?.name ?? ''}`}
+        message="La tienda deja de ver esta parte en cuanto recargue. Los datos no se borran y se puede volver a encender."
+        confirmLabel={togglingModule ? 'Apagando…' : 'Apagar módulo'}
+        busy={togglingModule !== null}
+        onClose={() => setModuloPorApagar(null)}
+        onConfirm={() => moduloPorApagar && toggleModule(moduloPorApagar, true)}
       />
 
       <SimpleConfirm

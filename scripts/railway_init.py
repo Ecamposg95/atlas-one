@@ -318,6 +318,24 @@ INDEX_MIGRATIONS = [
     # Cashier perf 2026-05-07 — /cash/summary y /cash/branch-summary filtran por
     # (seller_id, created_at) cada vez que el cajero refresca el dashboard del turno.
     # Sin composite, plan = bitmap heap scan sobre miles de filas.
+    # Fase 1 plataforma 2026-12-14 — llaves foraneas hacia la venta sin indice.
+    # Medido en produccion: sales_lines llevaba 8,500 millones de filas leidas
+    # en scans completos y payments 2,500 millones; cada join venta→renglones o
+    # venta→pagos (ticket, devoluciones, reportes, borrado de org) recorria la
+    # tabla entera. Mismo nombre que `index=True` en el modelo: create_all y este
+    # ALTER no duplican.
+    (
+        "ix_sales_lines_document_id",
+        "CREATE INDEX IF NOT EXISTS ix_sales_lines_document_id ON sales_lines (document_id);",
+    ),
+    (
+        "ix_payments_sales_document_id",
+        "CREATE INDEX IF NOT EXISTS ix_payments_sales_document_id ON payments (sales_document_id);",
+    ),
+    (
+        "ix_sale_returns_sale_id",
+        "CREATE INDEX IF NOT EXISTS ix_sale_returns_sale_id ON sale_returns (sale_id);",
+    ),
     (
         "ix_sales_seller_created",
         "CREATE INDEX IF NOT EXISTS ix_sales_seller_created ON sales_documents (seller_id, created_at);",

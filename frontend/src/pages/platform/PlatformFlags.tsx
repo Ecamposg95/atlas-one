@@ -358,6 +358,10 @@ export function PlatformFlags() {
   }
 
   const [killConfirmOpen, setKillConfirmOpen] = useState(false)
+  // Cambiar el default o el % de rollout alcanza a todas las organizaciones sin
+  // override: también se confirma, igual que el kill-switch.
+  const [globalConfirmOpen, setGlobalConfirmOpen] = useState(false)
+  const [quitandoOverride, setQuitandoOverride] = useState<number | null>(null)
 
   const saveFlag = async () => {
     if (!editing || !draft) return
@@ -365,6 +369,10 @@ export function PlatformFlags() {
     // overrides: exige confirmación explícita antes de guardar.
     if (draft.is_killed && !editing.is_killed) {
       setKillConfirmOpen(true)
+      return
+    }
+    if (draft.default_enabled !== editing.default_enabled || draft.rollout_pct !== editing.rollout_pct) {
+      setGlobalConfirmOpen(true)
       return
     }
     await doSaveFlag()
@@ -460,7 +468,9 @@ export function PlatformFlags() {
   }
 
   const removeOverride = async (ov: OrgFeatureOverride) => {
-    if (!editing) return
+    if (!editing || quitandoOverride !== null) return
+    if (!confirm(`¿Quitar el override de ${ov.organization_name || ov.organization_id}? Volverá al valor global del flag.`)) return
+    setQuitandoOverride(ov.organization_id)
     try {
       await flagsApi.removeOverride(editing.key, ov.organization_id)
       setOverrides((prev) => prev.filter((o) => o.organization_id !== ov.organization_id))
@@ -472,6 +482,8 @@ export function PlatformFlags() {
       toast.success('Override removido')
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || 'No se pudo remover override')
+    } finally {
+      setQuitandoOverride(null)
     }
   }
 
@@ -961,6 +973,7 @@ export function PlatformFlags() {
                       <button
                         type="button"
                         onClick={() => removeOverride(ov)}
+                        disabled={quitandoOverride !== null}
                         aria-label={`Remover override ${ov.organization_name || ov.organization_id}`}
                         title="Remover override"
                         style={{
@@ -1149,6 +1162,20 @@ export function PlatformFlags() {
         destructive
         onClose={() => !saving && setKillConfirmOpen(false)}
         onConfirm={async () => { setKillConfirmOpen(false); await doSaveFlag() }}
+        busy={saving}
+      />
+
+      <ConfirmModal
+        open={globalConfirmOpen}
+        title="Cambiar el flag para todas las organizaciones"
+        message={
+          'Vas a dejar ' + (editing?.key ?? '') + ' ' +
+          (draft?.default_enabled ? 'ENCENDIDO' : 'APAGADO') + ' por omisión con rollout de ' +
+          (draft?.rollout_pct ?? 0) + '%. Alcanza a toda organización sin override, al instante.'
+        }
+        resourceName={editing?.key ?? ''}
+        onClose={() => !saving && setGlobalConfirmOpen(false)}
+        onConfirm={async () => { setGlobalConfirmOpen(false); await doSaveFlag() }}
         busy={saving}
       />
     </>

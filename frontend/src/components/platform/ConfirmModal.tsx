@@ -25,6 +25,16 @@ export function ConfirmModal({
 
   useEffect(() => { if (open) setTyped('') }, [open])
 
+  // Mientras la acción corre no se cierra (ni con el fondo ni con Escape): se
+  // podía cerrar, reabrir y mandar dos veces.
+  const cerrar = () => { if (!busy) onClose() }
+  useEffect(() => {
+    if (!open) return
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
+    window.addEventListener('keydown', alTeclear)
+    return () => window.removeEventListener('keydown', alTeclear)
+  }, [open, busy, onClose])
+
   if (!open) return null
 
   const confirmed = typed === resourceName
@@ -33,7 +43,10 @@ export function ConfirmModal({
 
   return (
     <div
-      onClick={onClose}
+      onClick={cerrar}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
       style={{
         position: 'fixed', inset: 0,
         background: 'rgba(0,0,0,0.65)',

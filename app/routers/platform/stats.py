@@ -192,7 +192,7 @@ def get_industry_distribution(db: Session = Depends(get_db)):
     ]
 
 @router.get("/stats/top-tenants")
-def get_top_tenants(db: Session = Depends(get_db), limit: int = 5):
+def get_top_tenants(db: Session = Depends(get_db), limit: int = Query(5, ge=1, le=100)):
     """Returns top performing organizations by revenue."""
     from sqlalchemy import func
     from app.models.sales import SalesDocument
@@ -633,7 +633,7 @@ def get_branch_distribution(
 
 @router.get("/stats/top-branches")
 def get_top_branches(
-    limit: int = Query(10),
+    limit: int = Query(10, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     """Top branches cross-tenant by revenue last 30 days."""
@@ -687,7 +687,7 @@ def get_top_branches(
 
 @router.get("/stats/branch-comparison")
 def get_branch_comparison(
-    limit: int = Query(5),
+    limit: int = Query(5, ge=1, le=100),
     range_filter: str = Query("30d", alias="range"),
     db: Session = Depends(get_db),
 ):
@@ -781,7 +781,7 @@ def get_branch_comparison(
 
 @router.get("/stats/top-products")
 def get_top_products(
-    limit: int = Query(10),
+    limit: int = Query(10, ge=1, le=100),
     range_filter: str = Query("30d", alias="range"),
     db: Session = Depends(get_db),
 ):

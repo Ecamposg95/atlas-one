@@ -1,7 +1,7 @@
 """Organizations CRUD + admin assign + lifecycle (archive/suspend/etc)
 + industry/preset toggling + per-org module flags."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import List
 import json as _json
@@ -20,6 +20,7 @@ from ._shared import (
     _ORG_UPDATE_FIELDS,
     _audit,
     _existing_tables,
+    fallo_de_borrado,
 )
 
 router = APIRouter()
@@ -72,8 +73,8 @@ def create_organization(org: OrganizationCreate, db: Session = Depends(get_db), 
 
 @router.get("/organizations", response_model=List[OrganizationRead])
 def list_organizations(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
     include_archived: bool = False,
     db: Session = Depends(get_db),
 ):
@@ -508,7 +509,7 @@ def delete_organization(
         raise
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Hard delete failed: {str(e)}")
+        raise fallo_de_borrado("la organización", e)
 
 @router.post("/organizations/{org_id}/admins")
 def assign_org_admin(org_id: int, user_data: AdminAssign, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
