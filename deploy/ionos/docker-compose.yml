@@ -1,0 +1,45 @@
+# Atlas ONE en el servidor de producción.
+#
+# Se instala a mano con dueño root junto con entrada.sh y deploy.sh: decide cómo corre la app, así que no se toma
+# del commit que se despliega. Secretos en el .env de la carpeta de la app, fuera del repo.
+# Lo levanta deploy.sh con la imagen del commit: ATLAS_ONE_TAG=<sha>, proyecto `atlas-one-prod` (de ese nombre
+# cuelgan los volúmenes con fotos, logos y archivos subidos: no cambiarlo).
+services:
+  atlas-one-prod:
+    image: atlas-one-prod:${ATLAS_ONE_TAG:?falta ATLAS_ONE_TAG; lo pone deploy.sh}
+    container_name: atlas-one-prod
+    restart: unless-stopped
+    env_file: ${ATLAS_ONE_APP_DIR:-/srv/apps/atlas-one-prod}/.env
+    expose: ["8000"]
+    networks: [edge]
+    volumes:
+      - prod_product_images:/app/app/static/product_images
+      - prod_branch_logos:/app/app/static/branch_logos
+      - prod_uploads:/app/app/static/uploads
+    # El servidor es compartido: un error aquí no debe dejar sin recursos a la base ni a las demás apps.
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4G
+          pids: 1024
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health', timeout=5).status==200 else 1)\""]
+      interval: 10s
+      timeout: 6s
+      retries: 3
+      start_period: 90s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  prod_product_images:
+  prod_branch_logos:
+  prod_uploads:
+networks:
+  edge:
+    external: true
