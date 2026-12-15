@@ -441,6 +441,23 @@ def _apply_close_to_session(
     if closing_balance is None or closing_balance < 0:
         raise HTTPException(400, "El saldo de cierre debe ser mayor o igual a cero.")
 
+    # M5 (auditoría 2026-09-22): dos cierres del mismo turno a la vez (doble
+    # clic, dos pestañas, la cajera y su gerente) leían la sesión abierta,
+    # pasaban los dos y el segundo pisaba conteo y diferencia del primero, con
+    # dos SESSION_CLOSED en la bitácora. Candado de la fila hasta el commit y
+    # se vuelve a mirar el estado ya con el candado: el que llega segundo
+    # espera, ve el turno cerrado y recibe 409. `populate_existing` porque el
+    # endpoint ya cargó la fila sin candado y la sesión de SQLAlchemy no la
+    # refrescaría (CLAUDE.md §6). Es el único candado que toma el cierre, así
+    # que no altera el orden global de candados.
+    session = (
+        _lock_cash_session_query(db.query(CashSession).filter(CashSession.id == session.id))
+        .populate_existing()
+        .one()
+    )
+    if session.status != CashSessionStatus.OPEN or session.closed_at is not None:
+        raise HTTPException(409, "Este turno ya se cerró.")
+
     # H-7: Bloquear cierre si quedan tickets pausados sin convertir asociados
     # a esta sesión. ParkedTicket no tiene cash_session_id, así que se infiere
     # via (user_id, branch_id, created_at >= session.opened_at). Active =

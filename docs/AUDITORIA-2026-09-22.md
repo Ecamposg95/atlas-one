@@ -15,7 +15,7 @@ seguridad). Las Media y Baja del frontend (§2.3, #18-43) **no se re-verificaron
 |---|---|---|
 | A1 | **Resuelto** | `create_sale`/`cancel_sale` toman candado de documento y existencias (`with_for_update`, orden global en `CLAUDE.md §6`); guardia `tests/test_candados_dinero.py`, prueba real `scripts/prueba_concurrencia_ventas.py`. |
 | M2 | **Resuelto** | `_verify_session_access` (`app/routers/cash.py`) busca la membresía activa en la org de la sesión (hueco 8 de `docs/RBAC.md`). |
-| M5 | **Abierto** | `close_session` y `close-guided` leen la sesión sin candado; `_apply_close_to_session` tampoco bloquea. `_lock_cash_session_query` solo se usa en movimientos. |
+| M5 | **Resuelto 2026-12-14** | `_apply_close_to_session` (`app/routers/cash.py`) bloquea la fila del turno con `populate_existing` y vuelve a mirar el estado: el segundo cierre recibe 409. Pruebas: `tests/test_regresion_caja.py` (M-5) y el escenario «cierre» de `scripts/prueba_concurrencia_ventas.py` (sin el arreglo, 20 de 20 rondas cerraban dos veces en Postgres). |
 | M7 | **Abierto** | Sin índice único de `product_variants.barcode` en `railway_init.py`. |
 | M8 | **Abierto** | Sin restricción única color+talla por producto. |
 | M9 | **Abierto** | Siguen los `organization_id == org OR IS NULL` en `departments.py:27`, `branch_status.py:129`, `stats.py:192`, `packaging.py:55,65,74,118`. |
@@ -40,7 +40,7 @@ seguridad). Las Media y Baja del frontend (§2.3, #18-43) **no se re-verificaron
 | 13 | **Resuelto** | Las rutas de `App.tsx` van por `RutaPorRol`/`RequireRole` (51 usos) y los `GET` de usuarios exigen admin o dueño (hueco 11). |
 | 15 | **Resuelto** | `BranchNav` manda lo que no cae en un grupo a "Más" (`Sidebar.tsx`). |
 
-**Siguen abiertos de alto valor:** M5 (doble cierre de caja, Postgres), M7 (requiere
+**Siguen abiertos de alto valor:** M7 (requiere
 limpiar 2 duplicados antes del índice), M9 (requiere migrar huérfanos), #2 y #12.
 
 Resumen de la auditoría funcional de bugs que corrió en paralelo sobre `main` (backend
