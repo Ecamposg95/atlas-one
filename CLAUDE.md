@@ -197,7 +197,7 @@ Lo que se vende y no está construido se oculta (decisión 2026-11-24). El estad
 ## 8. Zonas peligrosas (cuidado extra)
 
 - `app/routers/sales.py::create_sale` — motor de checkout (cobros reales).
-- `app/routers/platform/organizations.py` delete `?force=true` — cascade manual sobre ~30 tablas; frágil ante tablas nuevas con FK a org.
+- Borrados definitivos de plataforma (`organizations`/`branches`/`users` con `?force=true`) — desde 2026-12-14 los hace `app/services/borrado_en_cascada.py` leyendo el esquema real: una tabla nueva queda cubierta sola, nunca borra filas de otra organización (aborta con 409), `users` y las bitácoras de plataforma están protegidas (se sueltan con NULL). Una sucursal con ventas no se borra (se archiva) y un usuario con historia tampoco (se desactiva). Pruebas: `tests/test_borrado_en_cascada.py`.
 - `scripts/railway_init.py` — corre en cada deploy contra prod al mergear a main (hoy vía CI/CD al VPS IONOS, no Railway — el nombre del archivo es historia). Cambios deben ser idempotentes y probados.
 - Cualquier cambio a `app/core/{security,tenant_query,tenant_context,events,outbox}.py` — infraestructura transversal.
 - `.github/workflows/ci.yml` job `deploy-ionos` y `Dockerfile`/`.dockerignore` de la raíz — un push a `main` los ejecuta contra producción real sin ventana de confirmación manual.

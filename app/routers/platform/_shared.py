@@ -152,5 +152,5 @@ def _sync_user_organization(db: Session, user_id: int, branch_id: int):
             is_active=True
         )
         db.add(assoc)
-        db.commit()
+        db.flush()  # quien llama hace el commit (alta y edición en un solo commit)
     return branch.organization_id

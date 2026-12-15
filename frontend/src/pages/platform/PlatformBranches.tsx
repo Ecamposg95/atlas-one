@@ -984,7 +984,9 @@ export function PlatformBranches() {
             </h3>
             <p style={{ color: 'var(--p-muted)', fontSize: '0.85rem', margin: '8px 0 12px' }}>
               <strong style={{ color: 'var(--p-text)' }}>{delTarget.name}</strong> tiene datos transaccionales.
-              El backend bloqueará el DELETE para preservar integridad. Lo más seguro es <strong style={{ color: 'var(--p-warning)' }}>archivar</strong>.
+              {(delDeps?.sales ?? 0) > 0
+                ? <>Con ventas no se puede eliminar: descuadraría saldos de clientes, vales y reportes. <strong style={{ color: 'var(--p-warning)' }}>Archívala</strong>.</>
+                : <>El backend bloqueará el DELETE para preservar integridad. Lo más seguro es <strong style={{ color: 'var(--p-warning)' }}>archivar</strong>.</>}
             </p>
             <ul style={{
               margin: '0 0 16px',
@@ -1030,7 +1032,7 @@ export function PlatformBranches() {
                   Archivar en su lugar
                 </button>
               )}
-              <button
+              {(delDeps?.sales ?? 0) === 0 && <button
                 onClick={() => setForceDelete(true)}
                 style={{
                   background: 'var(--p-danger)',
@@ -1045,7 +1047,7 @@ export function PlatformBranches() {
               >
                 <i className="fa-solid fa-skull-crossbones" style={{ marginRight: 6 }} />
                 Eliminar cascade
-              </button>
+              </button>}
             </div>
           </div>
         </div>
@@ -1059,7 +1061,7 @@ export function PlatformBranches() {
           }
           message={
             forceDelete
-              ? `Acción irreversible. Se eliminarán ${delDeps?.sales ?? 0} venta(s), ${delDeps?.cash_sessions ?? 0} sesión(es) de caja y se desvincularán ${delDeps?.users ?? 0} usuario(s).`
+              ? `Acción irreversible. Se eliminarán ${delDeps?.cash_sessions ?? 0} sesión(es) de caja sin ventas, existencias y estado de productos de la sucursal; se desvincularán ${delDeps?.users ?? 0} usuario(s), y empleados, gastos y órdenes de compra quedarán sin sucursal.`
               : 'Esta acción es permanente y no reversible.'
           }
           resourceName={delTarget?.name ?? ''}

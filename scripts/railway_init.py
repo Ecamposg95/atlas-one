@@ -336,6 +336,30 @@ INDEX_MIGRATIONS = [
         "ix_sale_returns_sale_id",
         "CREATE INDEX IF NOT EXISTS ix_sale_returns_sale_id ON sale_returns (sale_id);",
     ),
+    # Fase 2 plataforma 2026-12-14 — más llaves foráneas sin índice. Al ensayar
+    # el borrado de organizaciones sobre una copia de producción, cada variante
+    # borrada leía inventory_movements entero (142 mil filas) para revisar la
+    # FK; el kardex y el historial por cliente filtran por estas mismas columnas.
+    (
+        "ix_inventory_movements_variant_id",
+        "CREATE INDEX IF NOT EXISTS ix_inventory_movements_variant_id ON inventory_movements (variant_id);",
+    ),
+    (
+        "ix_sales_lines_variant_id",
+        "CREATE INDEX IF NOT EXISTS ix_sales_lines_variant_id ON sales_lines (variant_id);",
+    ),
+    (
+        "ix_product_variants_product_id",
+        "CREATE INDEX IF NOT EXISTS ix_product_variants_product_id ON product_variants (product_id);",
+    ),
+    (
+        "ix_sales_documents_customer_id",
+        "CREATE INDEX IF NOT EXISTS ix_sales_documents_customer_id ON sales_documents (customer_id);",
+    ),
+    (
+        "ix_payments_customer_id",
+        "CREATE INDEX IF NOT EXISTS ix_payments_customer_id ON payments (customer_id);",
+    ),
     (
         "ix_sales_seller_created",
         "CREATE INDEX IF NOT EXISTS ix_sales_seller_created ON sales_documents (seller_id, created_at);",

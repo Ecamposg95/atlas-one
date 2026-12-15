@@ -28,7 +28,7 @@ class InventoryMovement(Base, TenantMixin):
 
     id = Column(Integer, primary_key=True, index=True)
     branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False)
-    variant_id = Column(String(36), ForeignKey("product_variants.id"), nullable=False)
+    variant_id = Column(String(36), ForeignKey("product_variants.id"), nullable=False, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
 
     movement_type = Column(Enum(MovementType), nullable=False)

@@ -8,7 +8,7 @@ import json as _json
 
 from app.core.database import get_db
 from app.models.organization import Organization
-from app.models.users import User, UserOrganization, Role as AppRole
+from app.models.users import User, UserOrganization, PlatformRole, Role as AppRole
 from app.schemas.organization import OrganizationCreate, OrganizationRead, OrganizationUpdate
 from app.core.security import get_password_hash
 from app.services import plans
@@ -19,7 +19,6 @@ from ._shared import (
     AdminAssign,
     _ORG_UPDATE_FIELDS,
     _audit,
-    _existing_tables,
     fallo_de_borrado,
 )
 
@@ -39,6 +38,10 @@ def create_organization(org: OrganizationCreate, db: Session = Depends(get_db), 
     payload = org.model_dump()
     db_org = Organization(**payload)
     db.add(db_org)
+    db.flush()
+    _audit(db, _su.id, "CREATE_ORGANIZATION", "ORGANIZATION", db_org.id,
+           _json.dumps({"name": db_org.name, "industry_type": db_org.industry_type,
+                        "plan": db_org.plan}, default=str))
     db.commit()
     db.refresh(db_org)
 
@@ -149,361 +152,49 @@ def delete_organization(
         db.commit()
         return {"message": "Organization deleted"}
 
-    from app.models.sales import SalesDocument, SalesLineItem, Payment
-    from app.models.cash import CashSession, CashMovement
-    from app.models.returns import SaleReturn, SaleReturnItem
-    from app.models.products import (
-        Product, ProductVariant, Brand, Department, UnitOfMeasure,
-        ProductPrice, PackagingUnit, ProductBranchStatus,
-    )
-    from app.models.inventory import InventoryMovement, StockOnHand
-    from app.models.crm import Customer, CustomerLedgerEntry
-    from app.models.finance import AccountTransaction, Expense, PurchaseOrder, PurchaseOrderLine
-    from app.models.logistics import (
-        ContainerType, BoxType, ProductPackaging, ContainerLoadCalc,
-        InboundShipment, ShipmentItem,
-        TransferOrder, TransferOrderLine, TransferFulfillment, TransferFulfillmentLine,
-    )
-    from app.models.abasto import PurchaseRecommendation
-    from app.models.hr import Employee, BranchAssignment, Attendance
-    from app.models.modules import OrganizationModule
-    from app.models.print_job import PrintJob
-    from app.modules.conteos.models import InventoryCount, InventoryCountLine
-    from app.modules.ai.limpieza import borrar_datos_ai_de_org
+    # Cascada guiada por el esquema real (app/services/borrado_en_cascada.py):
+    # cubre sola cualquier tabla con `organization_id`, nunca borra filas de
+    # otra organización y suelta (NULL) lo que las tablas protegidas apuntan.
+    from sqlalchemy.exc import IntegrityError
+    from app.services.borrado_en_cascada import BorradoBloqueado, borrar_organizacion
 
-    deleted = {}
-
+    nombre = org.name
     try:
-        existing_tables = _existing_tables(db)
-        branch_ids = [b.id for b in db.query(Branch.id).filter(Branch.organization_id == org_id).all()]
-
-        # Conteos de inventario: sus FKs apuntan a variantes, departamentos, sucursales
-        # y usuarios, así que van antes que todos ellos (primero líneas, luego cabeceras).
-        if "inventory_count_lines" in existing_tables:
-            deleted["inventory_count_lines"] = db.query(InventoryCountLine).filter(
-                InventoryCountLine.organization_id == org_id
-            ).delete(synchronize_session=False)
-        if "inventory_counts" in existing_tables:
-            deleted["inventory_counts"] = db.query(InventoryCount).filter(
-                InventoryCount.organization_id == org_id
-            ).delete(synchronize_session=False)
-        db.flush()
-
-        # Bodegas (2026-12-03): sus FKs apuntan a variantes, sucursales y
-        # usuarios, así que van antes que ellos (primero líneas, luego cabeceras).
-        from app.modules.bodegas.models import MovimientoBodega, MovimientoBodegaLinea
-        for modelo in (MovimientoBodegaLinea, MovimientoBodega):
-            if modelo.__tablename__ in existing_tables:
-                deleted[modelo.__tablename__] = db.query(modelo).filter(
-                    modelo.organization_id == org_id
-                ).delete(synchronize_session=False)
-                db.flush()
-
-        # Cobro de suscripciones (megaplan F3): pagos → cargos → suscripción.
-        # Apuntan a la organización y los pagos a users, así que van antes.
-        from app.modules.suscripciones.models import CargoSuscripcion, PagoSuscripcion, Suscripcion
-        for modelo in (PagoSuscripcion, CargoSuscripcion, Suscripcion):
-            if modelo.__tablename__ in existing_tables:
-                deleted[modelo.__tablename__] = db.query(modelo).filter(
-                    modelo.organization_id == org_id
-                ).delete(synchronize_session=False)
-                db.flush()
-
-        user_ids_in_org = [r[0] for r in db.query(UserOrganization.user_id).filter(
+        miembros = [r[0] for r in db.query(UserOrganization.user_id).filter(
             UserOrganization.organization_id == org_id
         ).all()]
+        deleted = borrar_organizacion(db, org_id)
 
-        deleted["user_organizations"] = db.query(UserOrganization).filter(
-            UserOrganization.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        orphan_user_ids = []
-        for uid in user_ids_in_org:
-            still_has = db.query(UserOrganization).filter(UserOrganization.user_id == uid).count()
-            if still_has == 0:
-                orphan_user_ids.append(uid)
-
-        employee_ids = []
-        if branch_ids:
-            employee_ids = [r[0] for r in db.query(Employee.id).filter(
-                Employee.base_branch_id.in_(branch_ids)
-            ).all()]
-
-        if orphan_user_ids:
-            extra_emp_ids = [r[0] for r in db.query(Employee.id).filter(
-                Employee.user_id.in_(orphan_user_ids)
-            ).all()]
-            for eid in extra_emp_ids:
-                if eid not in employee_ids:
-                    employee_ids.append(eid)
-
-        if employee_ids:
-            deleted["attendances"] = db.query(Attendance).filter(
-                Attendance.employee_id.in_(employee_ids)
-            ).delete(synchronize_session=False)
-            deleted["branch_assignments"] = db.query(BranchAssignment).filter(
-                BranchAssignment.employee_id.in_(employee_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-            deleted["employees"] = db.query(Employee).filter(
-                Employee.id.in_(employee_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-
-        # Vales de tienda y CRM (2026-11-24): cuelgan de ventas, devoluciones y
-        # clientes, así que se van antes que ellos.
-        from app.models.vales import StoreVoucher, StoreVoucherMovement
-        from app.modules.customers.models import CustomerFieldDef, CustomerFollowUp
-        deleted["store_voucher_movements"] = db.query(StoreVoucherMovement).filter(
-            StoreVoucherMovement.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["store_vouchers"] = db.query(StoreVoucher).filter(
-            StoreVoucher.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["customer_followups"] = db.query(CustomerFollowUp).filter(
-            CustomerFollowUp.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["customer_field_defs"] = db.query(CustomerFieldDef).filter(
-            CustomerFieldDef.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        sale_ids = [r[0] for r in db.query(SalesDocument.id).filter(
-            SalesDocument.organization_id == org_id
-        ).all()]
-
-        if sale_ids:
-            return_ids = [r[0] for r in db.query(SaleReturn.id).filter(
-                SaleReturn.sale_id.in_(sale_ids)
-            ).all()]
-            if return_ids:
-                deleted["sale_return_items"] = db.query(SaleReturnItem).filter(
-                    SaleReturnItem.return_id.in_(return_ids)
-                ).delete(synchronize_session=False)
-                db.flush()
-            deleted["sale_returns"] = db.query(SaleReturn).filter(
-                SaleReturn.organization_id == org_id
-            ).delete(synchronize_session=False)
-            db.flush()
-
-            deleted["payments"] = db.query(Payment).filter(
-                Payment.organization_id == org_id
-            ).delete(synchronize_session=False)
-            deleted["sales_lines"] = db.query(SalesLineItem).filter(
-                SalesLineItem.organization_id == org_id
-            ).delete(synchronize_session=False)
-            db.flush()
-            deleted["sales"] = db.query(SalesDocument).filter(
-                SalesDocument.organization_id == org_id
-            ).delete(synchronize_session=False)
-            db.flush()
-        else:
-            deleted["sale_returns"] = db.query(SaleReturn).filter(
-                SaleReturn.organization_id == org_id
-            ).delete(synchronize_session=False)
-            deleted["payments"] = db.query(Payment).filter(
-                Payment.organization_id == org_id
-            ).delete(synchronize_session=False)
-            deleted["sales_lines"] = db.query(SalesLineItem).filter(
-                SalesLineItem.organization_id == org_id
-            ).delete(synchronize_session=False)
-            deleted["sales"] = 0
-            db.flush()
-
-        if branch_ids:
-            session_ids = [r[0] for r in db.query(CashSession.id).filter(
-                CashSession.branch_id.in_(branch_ids)
-            ).all()]
-            if session_ids:
-                deleted["cash_movements"] = db.query(CashMovement).filter(
-                    CashMovement.session_id.in_(session_ids)
-                ).delete(synchronize_session=False)
-                db.flush()
-                deleted["cash_sessions"] = db.query(CashSession).filter(
-                    CashSession.id.in_(session_ids)
-                ).delete(synchronize_session=False)
-                db.flush()
-
-        deleted["account_transactions"] = db.query(AccountTransaction).filter(
-            AccountTransaction.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["customer_ledger_entries"] = db.query(CustomerLedgerEntry).filter(
-            CustomerLedgerEntry.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-        deleted["customers"] = db.query(Customer).filter(
-            Customer.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        po_ids = [r[0] for r in db.query(PurchaseOrder.id).filter(
-            PurchaseOrder.organization_id == org_id
-        ).all()]
-        if po_ids:
-            deleted["purchase_order_lines"] = db.query(PurchaseOrderLine).filter(
-                PurchaseOrderLine.purchase_order_id.in_(po_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-        deleted["purchase_orders"] = db.query(PurchaseOrder).filter(
-            PurchaseOrder.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["expenses"] = db.query(Expense).filter(
-            Expense.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        deleted["purchase_recommendations"] = db.query(PurchaseRecommendation).filter(
-            PurchaseRecommendation.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        deleted["inventory_movements"] = db.query(InventoryMovement).filter(
-            InventoryMovement.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["stock_on_hand"] = db.query(StockOnHand).filter(
-            StockOnHand.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        deleted["product_branch_status"] = db.query(ProductBranchStatus).filter(
-            ProductBranchStatus.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["product_prices"] = db.query(ProductPrice).filter(
-            ProductPrice.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["packaging_units"] = db.query(PackagingUnit).filter(
-            PackagingUnit.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-        deleted["product_variants"] = db.query(ProductVariant).filter(
-            ProductVariant.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-        deleted["products"] = db.query(Product).filter(
-            Product.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["brands"] = db.query(Brand).filter(
-            Brand.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["departments"] = db.query(Department).filter(
-            Department.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["uom"] = db.query(UnitOfMeasure).filter(
-            UnitOfMeasure.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        ct_ids = [r[0] for r in db.query(ContainerType.id).filter(
-            ContainerType.organization_id == org_id
-        ).all()]
-        if ct_ids:
-            deleted["container_load_calcs"] = db.query(ContainerLoadCalc).filter(
-                ContainerLoadCalc.container_type_id.in_(ct_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-        deleted["product_packagings"] = db.query(ProductPackaging).filter(
-            ProductPackaging.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-        ship_ids = [r[0] for r in db.query(InboundShipment.id).filter(
-            InboundShipment.organization_id == org_id
-        ).all()]
-        if ship_ids:
-            deleted["shipment_items"] = db.query(ShipmentItem).filter(
-                ShipmentItem.shipment_id.in_(ship_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-        deleted["inbound_shipments"] = db.query(InboundShipment).filter(
-            InboundShipment.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        transfer_ids = [r[0] for r in db.query(TransferOrder.id).filter(
-            TransferOrder.organization_id == org_id
-        ).all()]
-        if transfer_ids:
-            ful_ids = [r[0] for r in db.query(TransferFulfillment.id).filter(
-                TransferFulfillment.transfer_id.in_(transfer_ids)
-            ).all()]
-            if ful_ids:
-                deleted["transfer_fulfillment_lines"] = db.query(TransferFulfillmentLine).filter(
-                    TransferFulfillmentLine.fulfillment_id.in_(ful_ids)
-                ).delete(synchronize_session=False)
-                db.flush()
-                deleted["transfer_fulfillments"] = db.query(TransferFulfillment).filter(
-                    TransferFulfillment.id.in_(ful_ids)
-                ).delete(synchronize_session=False)
-                db.flush()
-            deleted["transfer_order_lines"] = db.query(TransferOrderLine).filter(
-                TransferOrderLine.transfer_id.in_(transfer_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-            deleted["transfer_orders"] = db.query(TransferOrder).filter(
-                TransferOrder.id.in_(transfer_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-
-        deleted["box_types"] = db.query(BoxType).filter(
-            BoxType.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["container_types"] = db.query(ContainerType).filter(
-            ContainerType.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        # Asistente IA (SP4): conversaciones/mensajes/propuestas apuntan a
-        # users y organization; van antes de borrar usuarios y la org.
-        deleted.update(borrar_datos_ai_de_org(db, org_id))
-
-        # Canal «Tienda en línea»: prospectos (datos personales), métricas,
-        # idempotencia y disponibilidad no tienen FK a la org (quedarían
-        # huérfanos); api_key sí la tiene (y apunta a users), así que va antes
-        # de borrar usuarios y la org.
-        from sqlalchemy import text as _sql
-        # `estaciones_impresion` (centro de impresión) apunta a branches y
-        # users: va antes de borrar sucursales y usuarios.
-        for tabla in ("channel_leads", "channel_product_metrics", "channel_idempotency",
-                      "channel_availability", "api_key", "estaciones_impresion"):
-            if tabla in existing_tables:
-                deleted[tabla] = db.execute(
-                    _sql(f"DELETE FROM {tabla} WHERE organization_id = :org"), {"org": org_id}
-                ).rowcount
-        db.flush()
-
-        deleted["print_jobs"] = db.query(PrintJob).filter(
-            PrintJob.organization_id == org_id
-        ).delete(synchronize_session=False)
-        deleted["organization_modules"] = db.query(OrganizationModule).filter(
-            OrganizationModule.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        if branch_ids:
-            db.query(User).filter(User.branch_id.in_(branch_ids)).update(
-                {"branch_id": None}, synchronize_session=False
-            )
-            db.flush()
-        deleted["branches"] = db.query(Branch).filter(
-            Branch.organization_id == org_id
-        ).delete(synchronize_session=False)
-        db.flush()
-
-        deleted_users = 0
-        if orphan_user_ids:
-            deleted_users = db.query(User).filter(
-                User.id.in_(orphan_user_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-        deleted["users"] = deleted_users
-
-        db.delete(org)
-        db.flush()
+        # Usuarios que se quedaron sin organización. Nunca los de plataforma
+        # (SUPERADMIN/SUPPORT dados de alta como dueños de prueba): solo se
+        # desligan. Si un usuario aún tiene historia en otra parte, se desactiva
+        # en vez de borrarse.
+        borrados = desactivados = 0
+        for uid in miembros:
+            sigue = db.query(UserOrganization.user_id).filter(UserOrganization.user_id == uid).first()
+            usuario = db.query(User).filter(User.id == uid).first()
+            if sigue or usuario is None or usuario.platform_role != PlatformRole.NONE:
+                continue
+            punto = db.begin_nested()
+            try:
+                db.query(User).filter(User.id == uid).delete(synchronize_session=False)
+                punto.commit()
+                borrados += 1
+            except IntegrityError:
+                punto.rollback()
+                db.query(User).filter(User.id == uid).update({"is_active": False}, synchronize_session=False)
+                desactivados += 1
+        deleted["users"] = borrados
+        if desactivados:
+            deleted["users_desactivados"] = desactivados
 
         _audit(db, current_user.id, "HARD_DELETE_ORGANIZATION", "ORGANIZATION", org_id,
-               _json.dumps({"name": org.name, "deleted": deleted}, default=str))
+               _json.dumps({"name": nombre, "deleted": deleted}, default=str))
         db.commit()
-        return {"message": f"Organization {org.name} hard-deleted with cascade", "deleted": deleted}
+        return {"message": f"Organization {nombre} hard-deleted with cascade", "deleted": deleted}
+    except BorradoBloqueado as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
     except HTTPException:
         db.rollback()
         raise
@@ -657,6 +348,8 @@ def bootstrap_organization(org_id: int, db: Session = Depends(get_db), current_u
         db.add(store)
         created.append("STORE")
 
+    _audit(db, current_user.id, "BOOTSTRAP_ORGANIZATION", "ORGANIZATION", org_id,
+           _json.dumps({"created_branches": created}))
     db.commit()
     return {
         "message": f"Bootstrap completed for {org.name}",
@@ -676,6 +369,10 @@ def export_organization_data(org_id: int, db: Session = Depends(get_db), current
     # Fetch Customers
     from app.models.crm import Customer
     customers = db.query(Customer).filter(Customer.organization_id == org_id).all()
+    # Exporta datos personales de clientes: queda en la bitácora quién y cuándo.
+    _audit(db, current_user.id, "EXPORT_ORGANIZATION", "ORGANIZATION", org_id,
+           _json.dumps({"customers": len(customers)}))
+    db.commit()
 
     customers_data = []
     for c in customers:

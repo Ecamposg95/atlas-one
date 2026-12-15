@@ -383,12 +383,23 @@ async def boxes_redirect():
 # Antes no pedían sesión: cualquiera podía plantarse la cookie. Ahora solo el
 # personal de plataforma (SUPERADMIN o SUPPORT), y el lector
 # (`app/core/tenant_context.py`) la ignora si quien la trae no lo es.
+# Entrar y salir del contexto de soporte queda en la bitácora de plataforma
+# (fase 2, 2026-12-14): antes no dejaba rastro de quién miró qué tienda.
 @app.post("/api/platform/set-support-context")
-async def set_support_context(request: Request, payload: dict, _staff=Depends(require_platform_admin)):
+def set_support_context(request: Request, payload: dict, _staff=Depends(require_platform_admin),
+                        db=Depends(get_db)):
+    from app.models.organization import Organization
+    from app.routers.platform._shared import _audit
     try:
         org_id = int(payload.get("organization_id"))
     except (TypeError, ValueError):
         return JSONResponse(status_code=400, content={"detail": "organization_id debe ser un número"})
+    if db.get(Organization, org_id) is None:
+        return JSONResponse(status_code=404, content={"detail": "La organización no existe"})
+    motivo = str(payload.get("reason") or "")[:500] or None
+    _audit(db, _staff.id, "SUPPORT_CONTEXT_SET", "ORGANIZATION", org_id,
+           json.dumps({"reason": motivo}))
+    db.commit()
     response = JSONResponse({"status": "ok"})
     from app.core.security.cookies import cookie_segura
     response.set_cookie(key="support_org_id", value=str(org_id), httponly=True, max_age=14400,
@@ -396,7 +407,11 @@ async def set_support_context(request: Request, payload: dict, _staff=Depends(re
     return response
 
 @app.post("/api/platform/clear-support-context")
-async def clear_support_context(_staff=Depends(require_platform_admin)):
+def clear_support_context(request: Request, _staff=Depends(require_platform_admin), db=Depends(get_db)):
+    from app.routers.platform._shared import _audit
+    _audit(db, _staff.id, "SUPPORT_CONTEXT_CLEAR", "ORGANIZATION",
+           request.cookies.get("support_org_id") or "")
+    db.commit()
     response = JSONResponse({"status": "ok"})
     response.delete_cookie("support_org_id")
     return response

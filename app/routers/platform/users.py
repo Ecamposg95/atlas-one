@@ -66,6 +66,21 @@ def list_global_users(
 
     return users
 
+def _validar_org_y_sucursal(db: Session, organization_id: Optional[int], branch_id: Optional[int]) -> None:
+    """La organización existe y la sucursal es suya. Antes un id inválido
+    reventaba DESPUÉS de guardar al usuario: 500, usuario huérfano y sin
+    bitácora."""
+    from app.models.organization import Branch, Organization
+    if organization_id is not None and db.get(Organization, organization_id) is None:
+        raise HTTPException(status_code=422, detail=f"La organización {organization_id} no existe.")
+    if branch_id is not None:
+        suc = db.get(Branch, branch_id)
+        if suc is None:
+            raise HTTPException(status_code=422, detail=f"La sucursal {branch_id} no existe.")
+        if organization_id is not None and suc.organization_id != organization_id:
+            raise HTTPException(status_code=422, detail="La sucursal no es de esa organización.")
+
+
 @router.post("/users", response_model=GlobalUserRead)
 def create_global_user(user_in: UserCreate, db: Session = Depends(get_db), current_user: User = Depends(require_platform_admin)):
     existing = db.query(User).filter(User.username == user_in.username).first()
@@ -74,6 +89,7 @@ def create_global_user(user_in: UserCreate, db: Session = Depends(get_db), curre
 
     if user_in.password and len(user_in.password) < 8:
         raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 8 caracteres")
+    _validar_org_y_sucursal(db, user_in.organization_id, user_in.branch_id)
 
     db_user = User(
         username=user_in.username,
@@ -86,8 +102,7 @@ def create_global_user(user_in: UserCreate, db: Session = Depends(get_db), curre
         is_active=user_in.is_active
     )
     db.add(db_user)
-    db.commit()
-    db.refresh(db_user)
+    db.flush()  # un solo commit al final: usuario, membresía y bitácora juntos
 
     # 1. Sync via explicit organization_id (takes priority)
     if user_in.organization_id:
@@ -103,7 +118,7 @@ def create_global_user(user_in: UserCreate, db: Session = Depends(get_db), curre
                 is_active=True
             )
             db.add(assoc)
-            db.commit()
+            db.flush()
         db_user.organization_id = user_in.organization_id
     # 2. Sync via branch_id if no explicit org was sent but branch belongs to one
     elif db_user.branch_id:
@@ -137,10 +152,15 @@ def update_global_user(user_id: int, user_in: UserUpdate, db: Session = Depends(
         raise HTTPException(status_code=404, detail="User not found")
 
     update_data = user_in.dict(exclude_unset=True)
+    _validar_org_y_sucursal(db, update_data.get("organization_id"),
+                            update_data.get("branch_id"))
+    # Bitácora: qué cambió (antes solo el username). La contraseña, sin valor.
+    cambios: dict = {}
     if "password" in update_data and update_data["password"]:
         if len(update_data["password"]) < 8:
             raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 8 caracteres")
         db_user.password_hash = get_password_hash(update_data.pop("password"))
+        cambios["password_changed"] = True
     else:
         update_data.pop("password", None)
 
@@ -148,11 +168,14 @@ def update_global_user(user_id: int, user_in: UserUpdate, db: Session = Depends(
         if field in ("organization_id", "platform_role", "password_hash"):
             continue  # Never allow these via mass assignment
         if field in _USER_UPDATE_FIELDS:
+            antes = getattr(db_user, field, None)
+            antes = getattr(antes, "value", antes)
+            if antes != getattr(value, "value", value):
+                cambios[field] = {"de": antes, "a": getattr(value, "value", value)}
             setattr(db_user, field, value)
 
     db.add(db_user)
-    db.commit()
-    db.refresh(db_user)
+    db.flush()
 
     # Sync organization membership (replace semantics: one active org per user)
     if user_in.organization_id:
@@ -178,7 +201,8 @@ def update_global_user(user_id: int, user_in: UserUpdate, db: Session = Depends(
                 is_active=True
             )
             db.add(assoc)
-        db.commit()
+        db.flush()
+        cambios["organization_id"] = user_in.organization_id
         db_user.organization_id = user_in.organization_id
     elif db_user.branch_id:
         org_id = _sync_user_organization(db, db_user.id, db_user.branch_id)
@@ -187,7 +211,7 @@ def update_global_user(user_id: int, user_in: UserUpdate, db: Session = Depends(
         db_user.organization_id = None
 
     _audit(db, current_user.id, "UPDATE_USER", "USER", user_id,
-           _json.dumps({"username": db_user.username}))
+           _json.dumps({"username": db_user.username, "cambios": cambios}, default=str))
     db.commit()
     return db_user
 
@@ -246,69 +270,38 @@ def delete_global_user(
         db.commit()
         return {"message": f"Usuario {user.username} desactivado exitosamente."}
 
-    from app.models.sales import SalesDocument, Payment
-    from app.models.returns import SaleReturn
-    from app.models.products import Product
-    from app.models.inventory import InventoryMovement
-    from app.models.finance import AccountTransaction
-    from app.models.logistics import ContainerLoadCalc
-    from app.models.hr import Employee, BranchAssignment, Attendance
+    # Un usuario de plataforma no se borra desde aquí (se le quita el rol en
+    # Administradores), y quien dejó huella en la bitácora de plataforma
+    # tampoco: borrarlo dejaba esas acciones sin autor.
+    if user.platform_role != PlatformRole.NONE:
+        raise HTTPException(
+            status_code=409,
+            detail="Es usuario de plataforma: quítale el rol en Administradores antes de borrarlo.",
+        )
     from app.models.platform import PlatformAuditLog
+    huella = db.query(PlatformAuditLog).filter(PlatformAuditLog.actor_user_id == user_id).count()
+    if huella:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Tiene {huella} acción(es) en la bitácora de plataforma: desactívalo en vez de borrarlo.",
+        )
+
+    from app.services.borrado_en_cascada import BorradoBloqueado, borrar_usuario
 
     username = user.username
     try:
-        db.query(UserOrganization).filter(UserOrganization.user_id == user_id).delete(
-            synchronize_session=False
-        )
-        db.flush()
-
-        emp_ids = [r[0] for r in db.query(Employee.id).filter(Employee.user_id == user_id).all()]
-        if emp_ids:
-            db.query(BranchAssignment).filter(
-                BranchAssignment.employee_id.in_(emp_ids)
-            ).delete(synchronize_session=False)
-            db.query(Attendance).filter(
-                Attendance.employee_id.in_(emp_ids)
-            ).delete(synchronize_session=False)
-            db.flush()
-            db.query(Employee).filter(Employee.user_id == user_id).update(
-                {"user_id": None}, synchronize_session=False
-            )
-            db.flush()
-
-        db.query(Attendance).filter(Attendance.created_by_user_id == user_id).update(
-            {"created_by_user_id": None}, synchronize_session=False
-        )
-        db.query(Payment).filter(Payment.created_by_id == user_id).update(
-            {"created_by_id": None}, synchronize_session=False
-        )
-        db.query(SaleReturn).filter(SaleReturn.supervisor_id == user_id).update(
-            {"supervisor_id": None}, synchronize_session=False
-        )
-        db.query(Product).filter(Product.created_by_user_id == user_id).update(
-            {"created_by_user_id": None}, synchronize_session=False
-        )
-        db.query(InventoryMovement).filter(InventoryMovement.user_id == user_id).update(
-            {"user_id": None}, synchronize_session=False
-        )
-        db.query(AccountTransaction).filter(AccountTransaction.created_by_user_id == user_id).update(
-            {"created_by_user_id": None}, synchronize_session=False
-        )
-        db.query(ContainerLoadCalc).filter(ContainerLoadCalc.created_by_user_id == user_id).update(
-            {"created_by_user_id": None}, synchronize_session=False
-        )
-        db.query(PlatformAuditLog).filter(PlatformAuditLog.actor_user_id == user_id).update(
-            {"actor_user_id": None}, synchronize_session=False
-        )
-        db.flush()
-
-        db.delete(user)
-        db.flush()
-
+        deleted = borrar_usuario(db, user_id)
         _audit(db, current_user.id, "HARD_DELETE_USER", "USER", user_id,
-               _json.dumps({"username": username}))
+               _json.dumps({"username": username, "deleted": deleted}, default=str))
         db.commit()
         return {"message": f"Usuario {username} eliminado permanentemente.", "hard_deleted": True}
+    except BorradoBloqueado:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(f"{username} tiene historia (ventas, cajas, gastos o devoluciones) que no se puede "
+                    "borrar sin descuadrar a la tienda: desactívalo en vez de borrarlo."),
+        )
     except HTTPException:
         db.rollback()
         raise
