@@ -228,6 +228,11 @@ class Organization(Base):
     # SU sucursal (`price_override`) y no toca el precio base de las demas; la
     # ficha le muestra ese mismo precio. Sin sucursal se edita el precio base.
     precio_por_sucursal = Column(Boolean, nullable=False, default=False, server_default="false")
+    # La cajera cambia el precio de lista (2026-12-14). APAGADO por omision: la
+    # auditoria A3 (2026-12-09) dejo el precio de lista solo a gerencia. Las
+    # tiendas donde la cajera es quien pone precios (Kaory, Coqueta, America,
+    # Andy) lo encienden desde Empresa. Regla: `precio_sucursal.cambia_precio_de_lista`.
+    cajera_cambia_precio_lista = Column(Boolean, nullable=False, default=False, server_default="false")
 
     # Estilo del renglon de producto del ticket (2026-09-21):
     #   'compact'  -> una linea: cantidad + descripcion recortada + precios

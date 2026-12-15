@@ -35,7 +35,7 @@ from app.services.metricas_ventas import ve_costos
 from app.services.desglose_fiscal import discrepancia_iva
 
 from .comun import celda_decimal, celda_texto, celda_vacia, variante_principal
-from .precio_sucursal import ROLES_PRECIO_DE_LISTA
+from .precio_sucursal import cambia_precio_de_lista
 from .productos import crear_producto
 from .sucursales import armar_estado_por_sucursal, fijar_existencia
 from .variantes import crear_variantes, pareja_repetida
@@ -210,7 +210,7 @@ def _actualizar_desde_fila(db: Session, ctx: ContextoImportacion, variante: Prod
     if unidad:
         producto.unit = unidad
     variante.has_iva = has_iva
-    if (getattr(ctx.user.role, "value", ctx.user.role) not in ROLES_PRECIO_DE_LISTA
+    if (not cambia_precio_de_lista(db, ctx.org_id, ctx.user)
             and Decimal(str(variante.price if variante.price is not None else 0)) != Decimal(str(precio))):
         # Auditoría A3: el archivo no cambia el precio de lista si quien lo sube
         # no puede cambiarlo en la ficha.

@@ -74,6 +74,9 @@ export interface Organization {
   // Precio por sucursal (2026-11-23). true = el precio que edita alguien con
   // sucursal solo cambia el de su sucursal. Solo admin/dueño lo cambia.
   precio_por_sucursal?: boolean
+  // La cajera cambia el precio de lista (2026-12-14). Apagado, solo gerente,
+  // administrador y dueño. Solo admin/dueño lo cambia.
+  cajera_cambia_precio_lista?: boolean
   // Modo básico (2026-10). `perfil_ui` lo cambia solo la plataforma; aquí se
   // lee y el PUT de tenant lo descarta. El tope es de "se está acabando".
   perfil_ui?: string | null

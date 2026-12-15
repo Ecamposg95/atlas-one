@@ -163,7 +163,7 @@ def editar_variante(
             # Precio por sucursal: solo cambia el de la sucursal de quien edita.
             fijar_precio_de_sucursal(db, org_id, sucursal_precio, [v], body.price)
         else:
-            exigir_cambio_de_precio_de_lista(current_user, [v], body.price)
+            exigir_cambio_de_precio_de_lista(db, org_id, current_user, [v], body.price)
             v.price = body.price
     if body.cost is not None and ve_costos(current_user):
         # Quien no ve el costo no lo edita (ver `ocultar_costo`).

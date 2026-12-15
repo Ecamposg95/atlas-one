@@ -49,6 +49,7 @@ ninguna organización existente cambia de comportamiento sin configurarlas):
 | `dias_ventas_caja` | `Integer` | `30` | Días hacia atrás que la caja (cajera, vendedor) consulta, reimprime y devuelve ventas de su sucursal; 0 = solo hoy. Regla en `app/services/ventas_cajero.py`. Viaja en `/users/me/context`. Empresa → Ventas y devoluciones en caja |
 | `devolucion_libre_hasta` | `Numeric(10,2)` | `0` | Monto hasta el que la caja aprueba sola una devolución; 0 = toda devolución pide gerente (PIN en la caja o aprobación después). `app/services/devoluciones.py` |
 | `precio_por_sucursal` | `Boolean` | `false` | Cada sucursal con su precio: encendido, el precio que edita alguien con sucursal (ficha o talla) se guarda en `product_branch_status.price_override` de su sucursal y no toca el base; la ficha le muestra ese precio. ADMINISTRADOR/DUEÑO (y quien no tiene sucursal) editan el base y fijan el de cada sucursal en la matriz de la ficha; escalones y empaques no se tocan desde una sucursal. `app/modules/products/services/precio_sucursal.py`. Lo enciende ADMINISTRADOR/DUEÑO en Empresa → Precios |
+| `cajera_cambia_precio_lista` | `Boolean` | `false` | La cajera cambia el precio de lista (ficha, talla, importación) aunque la auditoría A3 lo dejó a gerencia. `precio_sucursal.cambia_precio_de_lista`. Lo enciende ADMINISTRADOR/DUEÑO en Empresa → Precios |
 
 **Columnas en `branches`** (`app/modules/tenants/models.py`):
 

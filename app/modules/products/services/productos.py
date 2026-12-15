@@ -318,7 +318,7 @@ def actualizar_producto(db: Session, org_id: int, user: User, product_id: str, d
         sucursal_precio = sucursal_del_precio(db, org_id, user, v)
         if datos.price is not None and sucursal_precio is None:
             destino = variantes_vivas(producto) if datos.precio_a_todas_las_tallas else [v]
-            exigir_cambio_de_precio_de_lista(user, destino, datos.price)
+            exigir_cambio_de_precio_de_lista(db, org_id, user, destino, datos.price)
         _editar_principal(db, org_id, producto, v, datos, enviados, sucursal_precio)
         # Ya con la ficha y la principal editadas: la clasificación fiscal debe
         # cobrar igual que las banderas de TODAS las variantes vivas. El
