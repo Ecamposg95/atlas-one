@@ -665,7 +665,7 @@ Las vistas marcadas 📱 se adaptan a teléfono con el kit de `components/ui/` (
 ## Anexo — Entrada, dev & stubs
 
 ### `/login` — Login (Atlas One)
-- **Archivo:** `pages/Login.tsx` + `login.css` — público. Identidad Atlas Horizon (atardecer ámbar en CSS, panel de vidrio con el formulario a la izquierda y una terminal encendida a la derecha; Inter inyectada solo aquí; sin imágenes descargadas); el formulario está siempre visible, sin cortina ni animación previa.
+- **Archivo:** `pages/Login.tsx` + `login-niebla.css` + `login.css` — público. Dos caras según el tema (`useTheme`), con el mismo formulario (`FormularioAcceso`) y un botón de sol/luna arriba a la derecha para cambiar. **Tema claro (por omisión) = Niebla** (`login-niebla.css`, clases `ln-*`; misma estética que `wms.atlasone.com.mx`): fondo niebla con velo ember-índigo, rótulos en mono, tarjeta blanca con el formulario a la vista, botón de tinta y la ilustración del mostrador (catálogo → ticket, SVG en línea, decorativa). **Tema oscuro = Horizon** (`login.css`, clases `login-*`): portada del atardecer ámbar con «Iniciar sesión», que trae el panel de vidrio con el formulario y la terminal encendida. Inter se inyecta solo aquí; sin imágenes descargadas.
 - **Datos/API:** `authApi.login` → `authStore.setAuth/setBranch`. Ruteo por rol/preset tras login (ver §1). Botones sociales aún no cableados (TODO OAuth).
 
 ### `*` — NotFound

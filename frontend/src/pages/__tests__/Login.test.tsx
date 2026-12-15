@@ -12,6 +12,7 @@ vi.mock('react-router-dom', async (original) => ({
 }))
 
 import { LoginPage } from '../Login'
+import { ThemeProvider } from '../../context/ThemeContext'
 
 /** jsdom no trae matchMedia: `telefono` decide si `(max-width: 767px)` coincide (useEsTelefono). */
 const anchoDePantalla = (telefono: boolean) => {
@@ -21,7 +22,12 @@ const anchoDePantalla = (telefono: boolean) => {
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia
 }
-const pintar = () => render(<MemoryRouter><LoginPage /></MemoryRouter>)
+/** El login tiene dos caras: Horizon (portada del atardecer) en tema oscuro y
+ *  Niebla (formulario a la vista) en claro. Las pruebas de siempre son de Horizon. */
+const pintar = (tema: 'dark' | 'light' = 'dark') => {
+  localStorage.setItem('atlas_theme', tema)
+  return render(<MemoryRouter><ThemeProvider><LoginPage /></ThemeProvider></MemoryRouter>)
+}
 
 const entrar = (usuario: string, clave: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
@@ -37,7 +43,7 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-describe('LoginPage', () => {
+describe('LoginPage en tema oscuro (Horizon)', () => {
   it('abre con la portada; «Iniciar sesión» trae el formulario y un clic fuera regresa', () => {
     const { container } = pintar()
     const raiz = container.querySelector('.login')!
@@ -139,5 +145,61 @@ describe('LoginPage: animación al entrar', () => {
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(container.querySelector('.login.is-success')).toBeNull()
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy()
+  })
+})
+
+describe('LoginPage en tema claro (Niebla)', () => {
+  it('abre con el formulario a la vista, sin portada, con los copys y la ilustración decorativa', () => {
+    const { container } = pintar('light')
+    expect(container.querySelector('.login-niebla')).not.toBeNull()
+    expect(container.querySelector('.login-portada')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Iniciar sesión' })).toBeNull()
+    expect(screen.getByLabelText('Usuario').getAttribute('autocomplete')).toBe('username')
+    expect(screen.getByLabelText('Contraseña').getAttribute('autocomplete')).toBe('current-password')
+    const h1 = screen.getByRole('heading', { level: 1 })
+    expect(h1.textContent).toContain('Tu negocio,')
+    expect(h1.textContent).toContain('al día.')
+    expect(screen.getByRole('heading', { name: 'Entra a tu tienda' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Conoce Atlas ONE/ }).getAttribute('href')).toBe('https://atlasone.com.mx')
+    const mostrador = container.querySelector('.ln-mostrador')
+    expect(mostrador).not.toBeNull()
+    expect(mostrador!.closest('[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it('CAJERO entra al POS sin pasar por la portada', async () => {
+    login.mockResolvedValue({
+      access_token: 't', organization: null, branch: null,
+      user: { id: 1, username: 'caja', role: 'CAJERO', platform_role: null },
+    })
+    pintar('light')
+    fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'caja' } })
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secreta' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(login).toHaveBeenCalledWith('caja', 'secreta')
+    expect(await screen.findByText('Bienvenido')).toBeTruthy()
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/atlas-pos'), { timeout: 2000 })
+  })
+
+  it('muestra el error y el ojo alterna la contraseña', async () => {
+    login.mockRejectedValue(new Error('401'))
+    pintar('light')
+    const clave = screen.getByLabelText('Contraseña')
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
+    expect(clave.getAttribute('type')).toBe('text')
+    fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'caja' } })
+    fireEvent.change(clave, { target: { value: 'mala' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Usuario o contraseña incorrectos. Intenta de nuevo.')
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy()
+  })
+
+  it('el botón de tema cambia de cara: de Niebla a Horizon y de vuelta', () => {
+    const { container } = pintar('light')
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar a tema oscuro' }))
+    expect(container.querySelector('.login-niebla')).toBeNull()
+    expect(container.querySelector('.login-portada')).not.toBeNull()
+    expect(container.querySelector('.login')!.classList.contains('is-revealed')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar a tema claro' }))
+    expect(container.querySelector('.login-niebla')).not.toBeNull()
   })
 })

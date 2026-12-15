@@ -1,0 +1,213 @@
+/* ─────────────────────────────────────────────────────────────
+   Login en tema claro — Atlas Niebla. Misma estética que el WMS
+   (wms.atlasone.com.mx): fondo niebla con velo ember-índigo, tinta
+   índigo, rótulos en mono, tarjeta blanca con el formulario a la vista
+   y botón de tinta. El ember solo aparece en el énfasis del titular,
+   el foco y la pieza encendida de la ilustración.
+   En tema oscuro el login sigue siendo Horizon (login.css).
+   Todo va bajo `.login-niebla` (prefijo `ln-`): esta hoja viaja en el
+   CSS global porque Login.tsx se importa sin lazy.
+   ───────────────────────────────────────────────────────────── */
+
+.login-niebla {
+  --ln-niebla: #ECECF0;
+  --ln-blanco: #FFFFFF;
+  --ln-tinta: #17162B;
+  --ln-tinta-rgb: 23 22 43;
+  --ln-tenue: #55546B;
+  --ln-apagado: #62617A;
+  --ln-regla: rgb(var(--ln-tinta-rgb) / .14);
+  --ln-ember: #F2622A;          /* luz y rellenos; nunca texto */
+  --ln-ember-texto: #B53A09;
+  --ln-indigo: #2E2B5F;
+  --ln-indigo-lavado: #E4E6F5;
+  --ln-lavanda: #7B86C6;
+  --ln-peligro: #B42318;
+  --ln-fuente: 'Inter', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  --ln-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 40px clamp(16px, 4vw, 48px);
+  background: var(--ln-niebla);
+  color: var(--ln-tinta);
+  font-family: var(--ln-fuente);
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* ── Velo: una sola composición de luz, detrás de todo ── */
+.ln-velo { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.ln-velo i { position: absolute; border-radius: 50%; display: block; }
+.ln-velo i:nth-child(1) {           /* masa índigo-lavanda */
+  right: -14%; top: -22%; width: 62vw; height: 120vh; max-width: 1100px;
+  transform: rotate(18deg); filter: blur(90px);
+  background: radial-gradient(40% 50% at 55% 40%, rgba(46, 43, 95, .5), rgba(123, 134, 198, .32) 55%, rgba(191, 208, 230, 0) 80%);
+}
+.ln-velo i:nth-child(2) {           /* núcleo ember */
+  right: 12%; top: 26%; width: 30vw; height: 52vh; max-width: 560px;
+  transform: rotate(18deg); filter: blur(80px);
+  background: radial-gradient(45% 50% at 50% 50%, rgba(242, 98, 42, .5), rgba(229, 72, 77, .22) 50%, rgba(242, 98, 42, 0) 75%);
+  transition: opacity .7s ease, transform .7s ease;
+}
+.ln-velo i:nth-child(3) {           /* bruma, esquina opuesta */
+  left: -12%; bottom: -24%; width: 46vw; height: 60vh;
+  filter: blur(90px);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(191, 208, 230, .7), rgba(191, 208, 230, 0) 75%);
+}
+/* Al entrar, la luz ember crece un momento. */
+.login-niebla.is-success .ln-velo i:nth-child(2) { opacity: 1; transform: rotate(18deg) scale(1.35); }
+
+/* ── Botón de tema (sirve a las dos caras del login) ── */
+.login-tema {
+  position: absolute; top: 20px; right: 20px; z-index: 5;
+  display: grid; place-items: center;
+  width: 40px; height: 40px; border: 0; border-radius: 12px;
+  background: none; color: inherit; opacity: .7; cursor: pointer;
+  transition: opacity .15s ease, background-color .15s ease;
+}
+.login-tema:hover { opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent); }
+.login-tema:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; opacity: 1; }
+
+/* ── Armazón: columna del formulario + vista del mostrador ── */
+.ln-marco {
+  width: 100%; max-width: 1080px;
+  display: grid; grid-template-columns: minmax(0, 384px) minmax(0, 1fr);
+  align-items: center; gap: clamp(32px, 8vw, 128px);
+}
+.ln-columna { min-width: 0; display: flex; flex-direction: column; }
+
+.ln-marca { display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -.01em; }
+.ln-marca svg { width: 28px; height: auto; flex: none; }
+.ln-marca b { font-weight: 500; }
+.ln-marca span { font-weight: 300; color: var(--ln-tenue); }
+
+.ln-cejilla, .ln-pie, .ln-pasos, .ln-campo label {
+  font-family: var(--ln-mono); font-size: 11px; font-weight: 400;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--ln-apagado);
+}
+.ln-cejilla { margin: 32px 0 0; }
+.ln-titular {
+  margin: 12px 0 0; font-size: clamp(36px, 5vw, 56px); font-weight: 300;
+  letter-spacing: -.035em; line-height: 1.02;
+}
+.ln-titular em { font-style: normal; color: var(--ln-ember-texto); white-space: nowrap; }
+
+/* ── Tarjeta ── */
+.ln-tarjeta {
+  margin-top: 28px; padding: 26px 24px 24px;
+  background: var(--ln-blanco); border-radius: 24px;
+  border: 1px solid rgb(var(--ln-tinta-rgb) / .06);
+  box-shadow: 0 1px 2px rgb(var(--ln-tinta-rgb) / .05), 0 24px 60px -24px rgb(var(--ln-tinta-rgb) / .28);
+}
+.ln-titulo { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: -.01em; }
+.ln-form { margin-top: 18px; display: flex; flex-direction: column; gap: 16px; }
+.ln-campo { display: flex; flex-direction: column; gap: 8px; }
+.ln-campo input {
+  width: 100%; height: 48px; padding: 0 14px;
+  background: var(--ln-blanco); color: var(--ln-tinta);
+  border: 1px solid rgb(var(--ln-tinta-rgb) / .2); border-radius: 12px;
+  font: inherit; font-size: 16px;      /* 16px: iOS no hace zoom al enfocar */
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.ln-campo input::placeholder { color: rgb(var(--ln-tinta-rgb) / .38); }
+.ln-campo input:hover { border-color: rgb(var(--ln-tinta-rgb) / .34); }
+.ln-campo input:focus {
+  outline: none; border-color: var(--ln-ember-texto);
+  box-shadow: 0 0 0 3px rgba(242, 98, 42, .22);
+}
+.ln-campo__clave { position: relative; }
+.ln-campo__clave input { padding-right: 48px; }
+.ln-ojo {
+  position: absolute; top: 4px; right: 4px;
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border: 0; border-radius: 10px; background: none; color: var(--ln-apagado); cursor: pointer;
+}
+.ln-ojo:hover { color: var(--ln-tinta); background: rgb(var(--ln-tinta-rgb) / .06); }
+.ln-ojo:focus-visible { outline: 2px solid var(--ln-ember-texto); outline-offset: 1px; }
+
+.ln-error {
+  margin: 0; padding: 10px 12px; border-radius: 12px;
+  background: #FDECEA; color: var(--ln-peligro); font-size: 14px;
+}
+
+.ln-boton {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  height: 48px; margin-top: 2px; border: 0; border-radius: 999px;
+  background: var(--ln-tinta); color: #F4F4F8;
+  font: inherit; font-weight: 500; cursor: pointer;
+  transition: background-color .15s ease, transform .1s ease;
+}
+.ln-boton:hover:not(:disabled) { background: var(--ln-indigo); }
+.ln-boton:active:not(:disabled) { transform: scale(.985); }
+.ln-boton:focus-visible { outline: 2px solid var(--ln-ember-texto); outline-offset: 3px; }
+.ln-boton:disabled { cursor: progress; }
+.ln-boton.is-listo { background: var(--ln-indigo); cursor: default; }
+.ln-boton__giro {
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid rgba(244, 244, 248, .35); border-top-color: #F4F4F8;
+  animation: ln-giro .7s linear infinite;
+}
+.ln-boton__palomita { width: 18px; height: 18px; }
+@keyframes ln-giro { to { transform: rotate(360deg); } }
+
+.ln-ayuda { margin: 16px 0 0; font-size: 13px; color: var(--ln-tenue); }
+
+.ln-pie {
+  margin-top: 24px; padding: 0 2px;
+  display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+}
+.ln-pie a { color: var(--ln-tinta); text-decoration: none; }
+.ln-pie a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ln-pie a:focus-visible { outline: 2px solid var(--ln-ember-texto); outline-offset: 3px; border-radius: 4px; }
+
+/* ── Vista: el mostrador ── */
+.ln-vista { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.ln-mostrador { width: 100%; max-width: 560px; height: auto; overflow: visible; }
+.ln-pieza { fill: rgba(255, 255, 255, .86); stroke: rgb(var(--ln-tinta-rgb) / .1); stroke-width: 1; }
+.ln-pieza--indigo { fill: var(--ln-indigo); stroke: none; }
+.ln-pieza--lavanda { fill: #AEB5DF; stroke: none; }
+.ln-pieza--ember { fill: var(--ln-ember); stroke: none; filter: drop-shadow(0 10px 18px rgba(242, 98, 42, .45)); }
+.ln-pieza__raya { fill: rgb(var(--ln-tinta-rgb) / .16); }
+.ln-pieza--indigo ~ .ln-pieza__raya, .ln-pieza--ember ~ .ln-pieza__raya { fill: rgba(255, 255, 255, .6); }
+.ln-hilo { fill: none; stroke: var(--ln-ember-texto); stroke-width: 1.5; stroke-dasharray: 2 7; stroke-linecap: round; }
+.ln-ticket { fill: var(--ln-blanco); stroke: rgb(var(--ln-tinta-rgb) / .1); filter: drop-shadow(0 22px 34px rgb(var(--ln-tinta-rgb) / .16)); }
+.ln-ticket__titulo { fill: var(--ln-tinta); }
+.ln-renglon { fill: rgb(var(--ln-tinta-rgb) / .16); }
+.ln-renglon--monto { fill: rgb(var(--ln-tinta-rgb) / .3); }
+.ln-renglon--ember { fill: #FCE6DB; stroke: rgba(242, 98, 42, .55); stroke-width: 1; }
+.ln-ticket__corte { stroke: rgb(var(--ln-tinta-rgb) / .22); stroke-width: 1; stroke-dasharray: 3 5; }
+.ln-ticket__total { fill: rgb(var(--ln-tinta-rgb) / .3); }
+.ln-ticket__total--monto { fill: var(--ln-tinta); }
+.ln-pago--ember { fill: var(--ln-ember); }
+.ln-pago--indigo { fill: var(--ln-indigo); }
+.ln-pago--lavanda { fill: var(--ln-lavanda); }
+.ln-suelo { stroke: rgb(var(--ln-tinta-rgb) / .22); stroke-width: 1; }
+
+.ln-pasos { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; color: var(--ln-tinta); }
+.ln-pasos b { font-weight: 400; color: var(--ln-apagado); margin-right: 6px; }
+
+/* ── Tableta y teléfono: la ilustración sube, compacta, y el formulario manda ── */
+@media (max-width: 900px) {
+  .login-niebla { place-items: start center; padding-top: 28px; }
+  .ln-marco { grid-template-columns: minmax(0, 1fr); max-width: 420px; gap: 20px; }
+  .ln-vista { order: -1; }
+  .ln-mostrador { max-height: 170px; width: auto; max-width: 100%; }
+  .ln-pasos { display: none; }
+  .ln-cejilla { margin-top: 20px; }
+  .ln-tarjeta { margin-top: 20px; }
+}
+@media (max-width: 900px) and (max-height: 700px) {
+  .ln-vista { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ln-velo i, .ln-boton, .ln-campo input { transition: none; }
+  .ln-boton__giro { animation-duration: 1.6s; }
+}

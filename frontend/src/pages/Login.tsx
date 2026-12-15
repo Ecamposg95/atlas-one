@@ -1,8 +1,10 @@
-import { useState, useEffect, useRef, FormEvent, MouseEvent } from 'react'
+import { useState, useEffect, useRef, FormEvent, MouseEvent, RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '../api/auth'
 import { useAuthStore } from '../store/authStore'
+import { useTheme } from '../context/ThemeContext'
 import './login.css'
+import './login-niebla.css'
 
 /* Inter solo hace falta aquí: se inyecta al montar el login para no
    sumarla a index.html (la ruta crítica del POS no la descarga). */
@@ -73,6 +75,157 @@ function TerminalEncendida() {
   )
 }
 
+/** Lo que comparten las dos caras del login (Niebla en claro, Horizon en oscuro). */
+type Acceso = {
+  username: string; setUsername: (v: string) => void
+  password: string; setPassword: (v: string) => void
+  showPassword: boolean; setShowPassword: (f: (v: boolean) => boolean) => void
+  error: string; isLoading: boolean; isSuccess: boolean
+  handleSubmit: (e: FormEvent) => void
+}
+
+/* Un solo formulario para los dos temas: cambia el prefijo de las clases
+   (`login-*` en Horizon, `ln-*` en Niebla), no los campos ni su accesibilidad. */
+function FormularioAcceso({ prefijo, acceso, usuarioRef, enfocar = false }: {
+  prefijo: 'login' | 'ln'; acceso: Acceso; usuarioRef?: RefObject<HTMLInputElement>; enfocar?: boolean
+}) {
+  const { username, setUsername, password, setPassword, showPassword, setShowPassword, error, isLoading, isSuccess } = acceso
+  return (
+    <form className={`${prefijo}-form`} onSubmit={acceso.handleSubmit}>
+      <div className={`${prefijo}-campo`}>
+        <label htmlFor="login-user">Usuario</label>
+        <input
+          id="login-user"
+          ref={usuarioRef}
+          autoFocus={enfocar}
+          type="text"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="Tu usuario"
+          required
+        />
+      </div>
+      <div className={`${prefijo}-campo`}>
+        <label htmlFor="login-pass">Contraseña</label>
+        <div className={`${prefijo}-campo__clave`}>
+          <input
+            id="login-pass"
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            placeholder="Tu contraseña"
+            required
+          />
+          <button
+            type="button"
+            className={`${prefijo}-ojo`}
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+          >
+            {showPassword ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {error && <p className={`${prefijo}-error`} role="alert">{error}</p>}
+
+      <button
+        type="submit"
+        className={`${prefijo}-boton${isSuccess ? ' is-listo' : ''}`}
+        disabled={isLoading}
+        aria-busy={isLoading && !isSuccess}
+      >
+        {isLoading && !isSuccess && <span className={`${prefijo}-boton__giro`} aria-hidden="true" />}
+        {isSuccess && (
+          <svg className={`${prefijo}-boton__palomita`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        )}
+        {isSuccess ? 'Bienvenido' : isLoading ? 'Verificando…' : 'Entrar'}
+      </button>
+    </form>
+  )
+}
+
+/* Sol o luna, arriba a la derecha: el login respeta el tema de la app y deja cambiarlo. */
+function BotonTema() {
+  const { theme, toggleTheme } = useTheme()
+  const oscuro = theme === 'dark'
+  return (
+    <button
+      type="button"
+      className="login-tema"
+      onClick={(e) => { e.stopPropagation(); toggleTheme() }}
+      aria-label={oscuro ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {oscuro ? (
+          <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
+        ) : (
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+        )}
+      </svg>
+    </button>
+  )
+}
+
+/* El mostrador: catálogo a la izquierda, ticket a la derecha y la pieza que se
+   está cobrando encendida en ember. Firma del login Niebla; decorativo, sin cifras. */
+function Mostrador() {
+  const piezas = [
+    [0, 0, ''], [1, 0, 'lavanda'], [2, 0, ''],
+    [0, 1, 'indigo'], [1, 1, 'ember'], [2, 1, ''],
+    [0, 2, ''], [1, 2, ''], [2, 2, 'lavanda'],
+  ] as const
+  return (
+    <svg className="ln-mostrador" viewBox="0 0 560 420" role="presentation">
+      {/* Catálogo: rejilla de piezas con su etiqueta de precio. */}
+      {piezas.map(([c, f, tono]) => (
+        <g key={`${c}-${f}`} transform={`translate(${24 + c * 104} ${36 + f * 112})`}>
+          <rect className={`ln-pieza${tono ? ` ln-pieza--${tono}` : ''}`} width="88" height="96" rx="16" />
+          <rect className="ln-pieza__raya" x="14" y="66" width="34" height="5" rx="2.5" />
+          <rect className="ln-pieza__raya ln-pieza__raya--corta" x="14" y="77" width="20" height="5" rx="2.5" />
+        </g>
+      ))}
+      {/* De la pieza al ticket. */}
+      <path className="ln-hilo" d="M216 196 C 270 196, 300 150, 352 150" />
+      {/* Ticket. */}
+      <g transform="translate(352 44)">
+        <rect className="ln-ticket" width="184" height="300" rx="18" />
+        <rect className="ln-ticket__titulo" x="22" y="26" width="64" height="7" rx="3.5" />
+        {[0, 1, 2, 3].map((i) => (
+          <g key={i} transform={`translate(22 ${66 + i * 30})`}>
+            <rect className={`ln-renglon${i === 1 ? ' ln-renglon--ember' : ''}`} width={i === 1 ? 140 : 76 + (i % 2) * 18} height={i === 1 ? 20 : 6} y={i === 1 ? -7 : 0} rx={i === 1 ? 8 : 3} />
+            {i !== 1 && <rect className="ln-renglon ln-renglon--monto" x="112" width="28" height="6" rx="3" />}
+          </g>
+        ))}
+        <line className="ln-ticket__corte" x1="22" y1="196" x2="162" y2="196" />
+        <rect className="ln-ticket__total" x="22" y="216" width="52" height="9" rx="4.5" />
+        <rect className="ln-ticket__total ln-ticket__total--monto" x="106" y="212" width="56" height="16" rx="8" />
+        {/* Métodos de pago: efectivo ember, tarjeta índigo, transferencia lavanda. */}
+        <rect className="ln-pago ln-pago--ember" x="22" y="252" width="40" height="22" rx="11" />
+        <rect className="ln-pago ln-pago--indigo" x="70" y="252" width="40" height="22" rx="11" />
+        <rect className="ln-pago ln-pago--lavanda" x="118" y="252" width="40" height="22" rx="11" />
+      </g>
+      <line className="ln-suelo" x1="0" y1="384" x2="560" y2="384" />
+    </svg>
+  )
+}
+
 export function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
@@ -88,6 +241,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
   const setBranch = useAuthStore((s) => s.setBranch)
+  const { theme } = useTheme()
   useFuenteLogin()
 
   const revelar = () => {
@@ -129,8 +283,58 @@ export function LoginPage() {
     }
   }
 
+  const acceso: Acceso = {
+    username, setUsername, password, setPassword, showPassword, setShowPassword,
+    error, isLoading, isSuccess, handleSubmit,
+  }
+
+  // Tema claro: Niebla, con el formulario a la vista (misma estética que el WMS).
+  // Tema oscuro: Horizon, la portada del atardecer de siempre.
+  if (theme !== 'dark') {
+    const punteroFino = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches
+    return (
+      <div className={`login-niebla${isSuccess ? ' is-success' : ''}`}>
+        {/* Velo: masa índigo-lavanda con núcleo ember y bruma en la esquina opuesta. Decorativo. */}
+        <div className="ln-velo" aria-hidden="true"><i /><i /><i /></div>
+        <BotonTema />
+        <div className="ln-marco">
+          <main className="ln-columna">
+            <div className="ln-marca">
+              <MarcaAtlas />
+              <b>Atlas</b> <span>ONE</span>
+            </div>
+            <p className="ln-cejilla">Punto de venta · Inventario · Caja</p>
+            <h1 className="ln-titular">
+              Tu negocio, <em>al día.</em>
+            </h1>
+            <section className="ln-tarjeta">
+              <h2 className="ln-titulo">Entra a tu tienda</h2>
+              <FormularioAcceso prefijo="ln" acceso={acceso} enfocar={punteroFino} />
+              <p className="ln-ayuda">
+                ¿Problemas para entrar? Pide ayuda al administrador de tu negocio.
+              </p>
+            </section>
+            <footer className="ln-pie">
+              <span>Atlas ONE — Atlas Tech</span>
+              <a href="https://atlasone.com.mx">Conoce Atlas ONE ↗</a>
+            </footer>
+          </main>
+          <aside className="ln-vista" aria-hidden="true">
+            <Mostrador />
+            <ol className="ln-pasos">
+              <li><b>01</b> Cobra</li>
+              <li><b>02</b> Surte</li>
+              <li><b>03</b> Cierra el día</li>
+            </ol>
+          </aside>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={`login${isRevealed ? ' is-revealed' : ''}${isSuccess ? ' is-success' : ''}`} onClick={alTocarFondo}>
+      <BotonTema />
       <Paisaje />
       {/* Al entrar amanece: la luz del horizonte crece mientras el panel se va. Decorativo. */}
       <div className="login-amanecer" aria-hidden="true" />
@@ -177,72 +381,7 @@ export function LoginPage() {
               <p className="login-bajada">Atlas ONE llega configurado para tu negocio.</p>
             </div>
 
-            <form className="login-form" onSubmit={handleSubmit}>
-              <div className="login-campo">
-                <label htmlFor="login-user">Usuario</label>
-                <input
-                  id="login-user"
-                  ref={usuarioRef}
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder="Tu usuario"
-                  required
-                />
-              </div>
-              <div className="login-campo">
-                <label htmlFor="login-pass">Contraseña</label>
-                <div className="login-campo__clave">
-                  <input
-                    id="login-pass"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                    placeholder="Tu contraseña"
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="login-ojo"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                  >
-                    {showPassword ? (
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                        <line x1="1" y1="1" x2="23" y2="23" />
-                      </svg>
-                    ) : (
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {error && <p className="login-error" role="alert">{error}</p>}
-
-              <button
-                type="submit"
-                className={`login-boton${isSuccess ? ' is-listo' : ''}`}
-                disabled={isLoading}
-                aria-busy={isLoading && !isSuccess}
-              >
-                {isLoading && !isSuccess && <span className="login-boton__giro" aria-hidden="true" />}
-                {isSuccess && (
-                  <svg className="login-boton__palomita" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M5 12.5l4.5 4.5L19 7.5" />
-                  </svg>
-                )}
-                {isSuccess ? 'Bienvenido' : isLoading ? 'Verificando…' : 'Entrar'}
-              </button>
-            </form>
+            <FormularioAcceso prefijo="login" acceso={acceso} usuarioRef={usuarioRef} />
 
             <p className="login-ayuda">
               ¿Problemas para entrar? Pide ayuda al administrador de tu negocio.
