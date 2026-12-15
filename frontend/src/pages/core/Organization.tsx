@@ -457,6 +457,22 @@ export function Organization({ seccion }: { seccion?: SeccionEmpresa } = {}) {
                 </span>
               </label>
             </div>
+            <div className="flex items-start gap-3 mt-4">
+              <input
+                type="checkbox" id="cajera-precio-chk" className="w-4 h-4 mt-0.5"
+                checked={orgForm.cajera_cambia_precio_lista ?? false}
+                onChange={e => setOrgForm(p => ({ ...p, cajera_cambia_precio_lista: e.target.checked }))}
+              />
+              <label htmlFor="cajera-precio-chk" className="text-xs text-slate-300 cursor-pointer">
+                La cajera cambia precios
+                <span className="block text-[10px] text-slate-600">
+                  La cajera puede cambiar el precio de un producto en su ficha, en una talla o al
+                  importar el catálogo. Apagado, solo el gerente, el administrador y el dueño cambian
+                  precios. Con «Cada sucursal con su precio» encendido, la cajera ya cambia el de su
+                  sucursal aunque esto esté apagado.
+                </span>
+              </label>
+            </div>
             <div className="flex justify-end mt-4">
               <button onClick={saveOrg} disabled={saving || nameInvalido} className="dax-btn-primary text-xs disabled:opacity-40">
                 {saving ? <i className="fa-solid fa-spinner fa-spin" /> : <><i className="fa-solid fa-check" /> Guardar</>}

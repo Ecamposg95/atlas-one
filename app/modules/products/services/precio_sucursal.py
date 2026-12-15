@@ -38,10 +38,26 @@ ROLES_DE_ORGANIZACION = frozenset({"ADMINISTRADOR", "DUEÑO"})
 ROLES_PRECIO_DE_LISTA = frozenset({"ADMINISTRADOR", "DUEÑO", "GERENTE"})
 
 
-def exigir_cambio_de_precio_de_lista(user: User, variantes: Iterable[ProductVariant], precio) -> None:
+def cambia_precio_de_lista(db: Session, org_id: Optional[int], user: User) -> bool:
+    """¿`user` puede cambiar el precio de lista?
+
+    Gerencia siempre. La cajera solo si su tienda lo permite
+    (`organization.cajera_cambia_precio_lista`, apagado por omisión): hay
+    tiendas donde ella es quien pone los precios."""
+    rol = getattr(user.role, "value", user.role)
+    if rol in ROLES_PRECIO_DE_LISTA:
+        return True
+    if rol != "CAJERO" or not org_id:
+        return False
+    org = db.get(Organization, org_id)
+    return bool(getattr(org, "cajera_cambia_precio_lista", False))
+
+
+def exigir_cambio_de_precio_de_lista(db: Session, org_id: Optional[int], user: User,
+                                     variantes: Iterable[ProductVariant], precio) -> None:
     """403 si `user` no puede cambiar el precio de lista y el precio cambia.
     El formulario manda siempre el precio: si es el mismo, no es un cambio."""
-    if getattr(user.role, "value", user.role) in ROLES_PRECIO_DE_LISTA:
+    if cambia_precio_de_lista(db, org_id, user):
         return
     nuevo = Decimal(str(precio))
     if any(Decimal(str(v.price if v.price is not None else 0)) != nuevo for v in variantes):

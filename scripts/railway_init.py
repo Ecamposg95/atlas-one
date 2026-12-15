@@ -208,6 +208,9 @@ COLUMN_MIGRATIONS = [
     # Precio por sucursal 2026-11-23. Nace FALSE: ninguna tienda cambia de
     # comportamiento hasta que se encienda (Eleven Fashion lo pidio).
     ("organization", "precio_por_sucursal", "ALTER TABLE organization ADD COLUMN precio_por_sucursal BOOLEAN NOT NULL DEFAULT FALSE;"),
+    # La cajera cambia el precio de lista 2026-12-14. Nace FALSE: ninguna tienda
+    # pierde el candado de A3 por un deploy; el dueño lo enciende desde Empresa.
+    ("organization", "cajera_cambia_precio_lista", "ALTER TABLE organization ADD COLUMN cajera_cambia_precio_lista BOOLEAN NOT NULL DEFAULT FALSE;"),
     # Ficha boutique 2026-09-21. Los tres campos del producto nacen NULL: el
     # nombre de venta de quien no los capture sigue siendo su `name` de hoy.
     # `ticket_line_style` nace 'compact': ninguna tienda viva estrena un
