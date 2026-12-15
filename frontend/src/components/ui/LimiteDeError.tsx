@@ -2,7 +2,9 @@ import { Component, type ReactNode } from 'react'
 
 interface Props {
   /** Se llama una vez cuando un hijo falla (p. ej. un chunk `lazy()` que no cargó). */
-  onError: (error: unknown) => void
+  onError?: (error: unknown) => void
+  /** Qué pintar si un hijo falla. Por omisión, nada. */
+  alterno?: ReactNode
   children: ReactNode
 }
 
@@ -18,10 +20,10 @@ export class LimiteDeError extends Component<Props, { fallo: boolean }> {
   }
 
   componentDidCatch(error: unknown) {
-    this.props.onError(error)
+    this.props.onError?.(error)
   }
 
   render() {
-    return this.state.fallo ? null : this.props.children
+    return this.state.fallo ? (this.props.alterno ?? null) : this.props.children
   }
 }

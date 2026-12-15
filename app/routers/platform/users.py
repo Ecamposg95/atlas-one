@@ -1,6 +1,6 @@
 """Global Users CRUD + dependencies + reset-password + role change."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from pydantic import BaseModel
@@ -12,7 +12,7 @@ from app.schemas.users import UserCreate, UserUpdate, UserRead as GlobalUserRead
 from app.core.security import get_password_hash
 from app.modules.platform.dependencies import require_platform_admin
 
-from ._shared import _USER_UPDATE_FIELDS, _audit, _sync_user_organization
+from ._shared import _USER_UPDATE_FIELDS, _audit, _sync_user_organization, fallo_de_borrado
 
 router = APIRouter()
 
@@ -24,8 +24,8 @@ def list_global_users(
     organization_id: Optional[int] = None,
     branch_id: Optional[int] = None,
     include_inactive: bool = False,
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db)
 ):
     from sqlalchemy.orm import joinedload
@@ -314,7 +314,7 @@ def delete_global_user(
         raise
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Hard delete failed: {str(e)}")
+        raise fallo_de_borrado("el usuario", e)
 
 
 # --- 12. USER RESET PASSWORD + ROLE CHANGE ---

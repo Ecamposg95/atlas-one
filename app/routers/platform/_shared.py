@@ -24,6 +24,28 @@ from app.core.security import get_password_hash
 from app.modules.platform.dependencies import require_platform_admin, require_superadmin
 
 
+import logging as _logging
+import uuid as _uuid
+
+_log = _logging.getLogger(__name__)
+
+
+def fallo_de_borrado(que: str, exc: Exception) -> HTTPException:
+    """500 de un borrado definitivo SIN el error crudo de la base.
+
+    Antes el `detail` llevaba `str(e)`: SQL, nombres de restricciones y
+    valores de llaves en el navegador (RBAC §5, item 19). Ahora el detalle
+    completo va al log con una referencia, y la pantalla recibe la referencia
+    para buscarlo. Quien llama ya hizo `db.rollback()`."""
+    ref = _uuid.uuid4().hex[:8]
+    _log.exception("PLATFORM_HARD_DELETE_FAILED ref=%s que=%s", ref, que)
+    return HTTPException(
+        status_code=500,
+        detail=(f"No se pudo eliminar {que}: tiene datos ligados que el borrado no cubre. "
+                f"Nada se borró. Referencia para soporte: {ref}."),
+    )
+
+
 # --- Schemas Local
 class AdminAssign(BaseModel):
     username: str

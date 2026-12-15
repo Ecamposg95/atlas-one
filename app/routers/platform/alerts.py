@@ -44,8 +44,8 @@ def list_platform_alerts(
     acked: Optional[bool] = Query(default=None),
     from_: Optional[datetime] = Query(default=None, alias="from"),
     to: Optional[datetime] = None,
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_platform_admin),
 ):

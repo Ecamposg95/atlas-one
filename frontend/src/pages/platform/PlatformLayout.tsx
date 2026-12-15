@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { useTheme } from '../../context/ThemeContext'
 import { Toaster } from '../../components/ui/Toast'
+import { LimiteDeError } from '../../components/ui/LimiteDeError'
 import { ImpersonationBanner } from '../../components/layout/ImpersonationBanner'
 import { CommandPalette } from '../../components/platform/CommandPalette'
 import { NAV_PLATFORM, NAV_ADMIN, MOBILE_PRIMARY_PATHS, splitMobileNav } from './platformNav'
@@ -15,7 +16,22 @@ function initials(input?: string | null): string {
   return input.slice(0, 2).toUpperCase()
 }
 
+function FalloDePantalla() {
+  return (
+    <div role="alert" style={{ padding: '2rem', textAlign: 'center' }}>
+      <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Esta pantalla tuvo un error.</p>
+      <p style={{ opacity: 0.7, fontSize: '0.85rem', marginBottom: '1rem' }}>
+        Lo demás del panel sigue funcionando. Recarga para intentarlo de nuevo.
+      </p>
+      <button type="button" className="btn ghost" onClick={() => window.location.reload()}>
+        Recargar
+      </button>
+    </div>
+  )
+}
+
 export function PlatformLayout() {
+  const location = useLocation()
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
@@ -156,7 +172,11 @@ export function PlatformLayout() {
         <div className="pv2-surface">
           <ImpersonationBanner />
           <div className="pv2-content">
-            <Outlet />
+            {/* Un fallo de una pantalla no tumba el panel entero: se ve un
+                aviso y el menú sigue vivo. `key` lo reinicia al navegar. */}
+            <LimiteDeError key={location.pathname} alterno={<FalloDePantalla />}>
+              <Outlet />
+            </LimiteDeError>
           </div>
         </div>
       </div>

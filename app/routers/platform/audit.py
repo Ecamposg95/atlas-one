@@ -1,6 +1,6 @@
 """Platform audit logs endpoint."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import datetime
@@ -21,8 +21,8 @@ def get_audit_logs(
     actor_user_id: Optional[int] = None,
     action: Optional[str] = None,
     entity_type: Optional[str] = None,
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     # Solo SUPERADMIN: el log trae motivos de impersonación y la huella de
     # todo lo que hizo el personal de plataforma (hueco 10, 2026-12-11).

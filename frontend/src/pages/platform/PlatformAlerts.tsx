@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   alertsApi,
@@ -134,7 +134,11 @@ export function PlatformAlerts() {
     }
   }
 
+  // Doble clic sumaba dos veces al contador de atendidas.
+  const atendiendo = useRef(new Set<number>())
   const handleAck = async (id: number) => {
+    if (atendiendo.current.has(id) || alerts.find(a => a.id === id)?.acked_at) return
+    atendiendo.current.add(id)
     try {
       await alertsApi.ackAlert(id)
       const now = new Date().toISOString()
@@ -145,6 +149,8 @@ export function PlatformAlerts() {
       toast.success('Alerta marcada como atendida')
     } catch {
       toast.error('No se pudo marcar como atendida')
+    } finally {
+      atendiendo.current.delete(id)
     }
   }
 

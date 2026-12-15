@@ -8,7 +8,7 @@ from app.models.sales import PaymentMethod
 class SaleReturn(Base, UUIDMixin, AuditMixin, TenantMixin):
     __tablename__ = "sale_returns"
 
-    sale_id = Column(String(36), ForeignKey("sales_documents.id"), nullable=False)
+    sale_id = Column(String(36), ForeignKey("sales_documents.id"), nullable=False, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False) # User who processed the return
     branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False)
     cash_session_id = Column(Integer, ForeignKey("cash_sessions.id"), nullable=True) 

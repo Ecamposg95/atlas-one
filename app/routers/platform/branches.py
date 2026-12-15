@@ -1,6 +1,6 @@
 """Branches CRUD + lifecycle (archive/unarchive/delete)."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional
 import json as _json
@@ -11,7 +11,7 @@ from app.models.users import User
 from app.schemas.branches import BranchCreate, BranchUpdate, BranchRead
 from app.modules.platform.dependencies import require_platform_admin, require_superadmin
 
-from ._shared import _BRANCH_UPDATE_FIELDS, _audit
+from ._shared import _BRANCH_UPDATE_FIELDS, _audit, fallo_de_borrado
 
 router = APIRouter()
 
@@ -22,8 +22,8 @@ router = APIRouter()
 def list_branches(
     organization_id: Optional[int] = None,
     include_archived: bool = False,
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
     db: Session = Depends(get_db)
 ):
     from app.models.organization import Branch
@@ -302,4 +302,4 @@ def delete_branch(
         raise
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Hard delete failed: {str(e)}")
+        raise fallo_de_borrado("la sucursal", e)
