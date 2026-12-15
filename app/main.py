@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request, Depends, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from fastapi.staticfiles import StaticFiles
@@ -451,6 +452,20 @@ async def forbidden_handler(request: Request, exc):
     if _os.path.isfile(_REACT_INDEX):
         return FileResponse(_REACT_INDEX)
     return JSONResponse(status_code=403, content={"detail": detail})
+
+
+@app.exception_handler(IntegrityError)
+async def integridad_handler(request: Request, exc: IntegrityError):
+    # El índice único del código de barras (`railway_init.py`, M7) es la red
+    # bajo `validar_barcode_libre`: si dos altas simultáneas pasan la consulta
+    # previa, la segunda choca aquí. Eso es un 409 que la pantalla sabe
+    # mostrar, no un 500. Cualquier otro choque sigue el camino del 500.
+    if "uq_variant_barcode_per_org" in str(getattr(exc, "orig", exc)):
+        return JSONResponse(
+            status_code=409,
+            content={"detail": "Ese código de barras ya lo tiene otro producto de la tienda."},
+        )
+    return await unhandled_exception_handler(request, exc)
 
 
 @app.exception_handler(Exception)
