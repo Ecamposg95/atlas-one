@@ -50,3 +50,12 @@ describe('droppedSaleMessage', () => {
     expect(msg).not.toContain('NaN')
   })
 })
+
+describe('esRechazoDefinitivo (qué rechazos borran una venta encolada)', () => {
+  it('solo los que no cambian al reintentar', async () => {
+    const { esRechazoDefinitivo } = await import('./offlineQueue')
+    for (const s of [400, 404, 410, 422]) expect(esRechazoDefinitivo(s)).toBe(true)
+    // 401 token vencido, 403, 408, 409 caja cerrada, 429 y 5xx: la venta se conserva.
+    for (const s of [401, 403, 408, 409, 429, 500, 502, 504, undefined]) expect(esRechazoDefinitivo(s)).toBe(false)
+  })
+})

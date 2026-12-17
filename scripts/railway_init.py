@@ -177,6 +177,11 @@ COLUMN_MIGRATIONS = [
     # se ponga PIN sigue autorizando con su contrasena, que es como funciono
     # hasta hoy (app/services/reprint_auth.py). Nunca se expone el hash.
     ("users", "reprint_pin_hash", "ALTER TABLE users ADD COLUMN reprint_pin_hash VARCHAR;"),
+    # Fase 3 de plataforma (2026-12-15): cerrar sesiones abiertas y verificación en dos pasos.
+    ("users", "token_version", "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0;"),
+    ("users", "totp_secret", "ALTER TABLE users ADD COLUMN totp_secret VARCHAR;"),
+    ("users", "totp_activo", "ALTER TABLE users ADD COLUMN totp_activo BOOLEAN NOT NULL DEFAULT FALSE;"),
+    ("users", "totp_ultimo_paso", "ALTER TABLE users ADD COLUMN totp_ultimo_paso BIGINT;"),
     # Secciones boutique del ticket 2026-09-19. Los cinco campos de texto
     # nacen NULL: quien no los capture imprime el ticket de siempre.
     # `ticket_show_vendor` nace FALSE: ningun negocio vivo estrena lineas en

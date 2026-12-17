@@ -1,6 +1,9 @@
 import { create } from 'zustand'
 import type { User, Organization, Branch } from '../types/auth'
 import { useEnabledModulesStore } from './enabledModulesStore'
+import { alCerrarSesionDeTienda, limpiarSesionDeTienda } from './sesionTienda'
+
+alCerrarSesionDeTienda(() => useEnabledModulesStore.getState().reset())
 
 interface AuthStore {
   user: User | null
@@ -62,6 +65,11 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       localStorage.removeItem('atlas_org_id')
       localStorage.removeItem('atlas_org')
     }
+    const previo = get()
+    // Otra persona u otra tienda en la misma pestaña: nada de lo anterior sirve.
+    if (previo.user && (previo.user.id !== user.id || (previo.org?.id ?? null) !== (org?.id ?? null))) {
+      limpiarSesionDeTienda()
+    }
     set({ user, token, org, isAuthenticated: true, foreignSession: false })
   },
 
@@ -81,8 +89,9 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     localStorage.removeItem('atlas_org')
     localStorage.removeItem('atlas_branch')
     set({ user: null, token: null, org: null, branch: null, isAuthenticated: false, foreignSession: false })
-    // perfil, módulos y plan son de la org: la siguiente sesión los recarga
-    useEnabledModulesStore.getState().reset()
+    // perfil, módulos y plan son de la org; carrito, vale y comisión, de la
+    // cajera: la siguiente sesión empieza limpia.
+    limpiarSesionDeTienda()
   },
 
   // Restaurar sesión desde localStorage al cargar la app

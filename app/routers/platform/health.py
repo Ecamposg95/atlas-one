@@ -8,6 +8,9 @@ from datetime import datetime, timezone
 from app.core.database import get_db
 from app.models.organization import Organization
 from app.models.users import UserOrganization
+from app.routers.platform.stats import _cached
+from app.services.metricas_plataforma import filtros_venta, hoy_mx, neta_por_org, periodo_ultimos
+from app.services.metricas_ventas import MX
 
 router = APIRouter()
 
@@ -20,16 +23,19 @@ def get_health_matrix(db: Session = Depends(get_db)):
 
     All aggregates are computed with GROUP BY queries to avoid N+1 — each
     metric touches the DB at most once regardless of how many orgs exist.
+    Ventas con la regla de `metricas_plataforma`; se guarda 60 s en memoria.
     """
-    from sqlalchemy import func, case, distinct
-    from datetime import timedelta
+    return _cached("health_matrix", lambda: _matriz(db), 60)
+
+
+def _matriz(db: Session) -> List[dict]:
+    from sqlalchemy import func, distinct
     from app.models.organization import Branch
-    from app.models.sales import SalesDocument, DocumentStatus
+    from app.models.sales import SalesDocument
     from app.models.modules import Module, OrganizationModule
 
-    now = datetime.utcnow()
-    last_7d = now - timedelta(days=7)
-    last_30d = now - timedelta(days=30)
+    now = datetime.now(timezone.utc)
+    hoy = hoy_mx()
 
     # Active orgs (is_active=True)
     orgs = (
@@ -43,46 +49,25 @@ def get_health_matrix(db: Session = Depends(get_db)):
 
     org_ids = [o.id for o in orgs]
 
-    # --- Sales aggregates: last_sale, 7d count+revenue, 30d count+revenue,
-    # distinct active users last 7d. Single GROUP BY per metric.
-    sales_agg = dict(
-        (r.organization_id, r) for r in db.query(
-            SalesDocument.organization_id.label("organization_id"),
-            func.max(SalesDocument.created_at).label("last_sale_at"),
-            func.count(case((SalesDocument.created_at >= last_7d, 1))).label("count_7d"),
-            func.count(case((SalesDocument.created_at >= last_30d, 1))).label("count_30d"),
-            func.coalesce(
-                func.sum(case((SalesDocument.created_at >= last_7d, SalesDocument.total_amount))),
-                0,
-            ).label("revenue_7d"),
-            func.coalesce(
-                func.sum(case((SalesDocument.created_at >= last_30d, SalesDocument.total_amount))),
-                0,
-            ).label("revenue_30d"),
-        )
-        .filter(
-            SalesDocument.organization_id.in_(org_ids),
-            SalesDocument.status != DocumentStatus.CANCELLED,
-        )
+    # Ventas: misma regla que los reportes (metricas_plataforma). 7 y 30 días
+    # de México, netas de devoluciones.
+    p7, p30 = periodo_ultimos(7, hoy), periodo_ultimos(30, hoy)
+    ventas_7d = neta_por_org(db, p7)
+    ventas_30d = neta_por_org(db, p30)
+    ultima_venta = dict(
+        db.query(SalesDocument.organization_id, func.max(SalesDocument.created_at))
+        .filter(SalesDocument.organization_id.in_(org_ids), *filtros_venta())
         .group_by(SalesDocument.organization_id)
         .all()
     )
-
-    # Distinct active users in last 7d — separate query, per-org distinct count.
-    active_users_rows = (
-        db.query(
-            SalesDocument.organization_id.label("organization_id"),
-            func.count(distinct(SalesDocument.seller_id)).label("active_users_7d"),
-        )
-        .filter(
-            SalesDocument.organization_id.in_(org_ids),
-            SalesDocument.created_at >= last_7d,
-            SalesDocument.status != DocumentStatus.CANCELLED,
-        )
+    active_users_map = {
+        r.organization_id: int(r.n or 0)
+        for r in db.query(SalesDocument.organization_id.label("organization_id"),
+                          func.count(distinct(SalesDocument.seller_id)).label("n"))
+        .filter(SalesDocument.organization_id.in_(org_ids), *filtros_venta(p7))
         .group_by(SalesDocument.organization_id)
         .all()
-    )
-    active_users_map = {r.organization_id: int(r.active_users_7d or 0) for r in active_users_rows}
+    }
 
     # Total users per org (via UserOrganization)
     users_rows = (
@@ -132,19 +117,17 @@ def get_health_matrix(db: Session = Depends(get_db)):
     # --- Build response rows ---
     out: List[dict] = []
     for org in orgs:
-        sa = sales_agg.get(org.id)
-        last_sale_at = getattr(sa, "last_sale_at", None) if sa else None
-        count_7d = int(getattr(sa, "count_7d", 0) or 0) if sa else 0
-        count_30d = int(getattr(sa, "count_30d", 0) or 0) if sa else 0
-        revenue_7d = float(getattr(sa, "revenue_7d", 0) or 0) if sa else 0.0
-        revenue_30d = float(getattr(sa, "revenue_30d", 0) or 0) if sa else 0.0
+        last_sale_at = ultima_venta.get(org.id)
+        count_7d = ventas_7d.get(org.id, (0.0, 0))[1]
+        count_30d = ventas_30d.get(org.id, (0.0, 0))[1]
+        revenue_7d = ventas_7d.get(org.id, (0.0, 0))[0]
+        revenue_30d = ventas_30d.get(org.id, (0.0, 0))[0]
 
         if last_sale_at is not None:
-            try:
-                delta = now - last_sale_at.replace(tzinfo=None) if last_sale_at.tzinfo else now - last_sale_at
-                days_since_last_sale = max(0, int(delta.total_seconds() // 86400))
-            except Exception:
-                days_since_last_sale = None
+            if last_sale_at.tzinfo is None:
+                last_sale_at = last_sale_at.replace(tzinfo=timezone.utc)
+            # Días de calendario de México: la venta de anoche es "hace 1 día".
+            days_since_last_sale = max(0, (hoy - last_sale_at.astimezone(MX).date()).days)
         else:
             days_since_last_sale = None
 
@@ -177,13 +160,7 @@ def get_health_matrix(db: Session = Depends(get_db)):
         industry_value = org.industry_type.value if hasattr(org.industry_type, "value") else (org.industry_type or None)
 
         # Last-sale ISO string with UTC hint for frontend parsing.
-        if last_sale_at is not None:
-            if last_sale_at.tzinfo is None:
-                last_sale_iso = last_sale_at.replace(tzinfo=timezone.utc).isoformat()
-            else:
-                last_sale_iso = last_sale_at.astimezone(timezone.utc).isoformat()
-        else:
-            last_sale_iso = None
+        last_sale_iso = last_sale_at.astimezone(timezone.utc).isoformat() if last_sale_at else None
 
         out.append({
             "organization_id": org.id,

@@ -187,6 +187,31 @@ class TestStockPorSucursal:
         assert items and float(items[0]["stock_total"]) == 40, "el cajero de A ve SU sucursal, ignorando el hint"
 
 
+class TestDetalleConSucursal:
+    """Auditoría 2026-12-15: al tocar un resultado de texto el scanner abre el
+    detalle (`GET /products/{id}`). Sin `branch_id` un admin de HQ veía stock 0
+    y «Registrar conteo» mandaba el conteo completo como entrada."""
+
+    def test_admin_lee_el_stock_de_la_sucursal_elegida(self, client, auth_admin, stock_setup, branch_b):
+        r = client.get(f"/api/products/{stock_setup.id}?branch_id={branch_b.id}", headers=auth_admin)
+        assert r.status_code == 200, r.text
+        assert float(r.json()["stock_total"]) == 7
+
+    def test_el_cajero_ignora_el_hint(self, client, auth_cajero_a, stock_setup, branch_b):
+        r = client.get(f"/api/products/{stock_setup.id}?branch_id={branch_b.id}", headers=auth_cajero_a)
+        assert r.status_code == 200, r.text
+        assert float(r.json()["stock_total"]) == 40
+
+    def test_sucursal_de_otra_organizacion_es_404(self, client, db, auth_admin, stock_setup):
+        from app.models import Branch, Organization
+        otra = Organization(name="Ajena")
+        db.add(otra); db.flush()
+        ajena = Branch(name="Ajena", organization_id=otra.id)
+        db.add(ajena); db.commit()
+        r = client.get(f"/api/products/{stock_setup.id}?branch_id={ajena.id}", headers=auth_admin)
+        assert r.status_code == 404
+
+
 class TestSkuTecleado:
     """El SKU se teclea a mano, y la mitad del catálogo lo tiene en minúsculas
     (`m-1151`). Una comparación sensible a mayúsculas obliga a adivinar cómo se

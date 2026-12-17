@@ -302,14 +302,7 @@ export function PlatformHealth() {
       </div>
 
       {/* ── KPIs ─────────────────────────────────────────────────────── */}
-      <section
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(4, 1fr)',
-          gap: 14,
-          marginBottom: 20,
-        }}
-      >
+      <section className="p-rejilla-kpi" style={{ marginBottom: 20 }}>
         <KPICardV2
           label="Health bajo (<50)"
           value={kpis.low}

@@ -15,8 +15,6 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import (
-    ACCESS_TOKEN_EXPIRE_MINUTES,
-    create_access_token,
     get_current_user,
     get_password_hash,
 )
@@ -151,10 +149,8 @@ def portal_register(payload: PortalRegister, db: Session = Depends(get_db)):
 
     db.commit()
 
-    token = create_access_token(
-        data={"sub": user.username},
-        expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
-    )
+    from app.core.security.sesiones import token_de_sesion
+    token = token_de_sesion(user)
     return {"access_token": token, "token_type": "bearer", "user_id": user.id, "org_id": org.id}
 
 

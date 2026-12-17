@@ -43,6 +43,8 @@ import {
   listPending,
   flushPending,
   isNetworkError,
+  esRechazoDefinitivo,
+  type DuenoVenta,
   type PendingSale,
 } from '../../utils/offlineQueue'
 import { LimiteDeError } from '../../components/ui/LimiteDeError'
@@ -61,6 +63,15 @@ type Toast = { msg: string; type: 'success' | 'error'; sticky?: boolean }
 export function POS() {
   const { user } = useAuthStore()
   const store = usePOSStore()
+  const clientUuidRef = useRef<string | null>(null)
+  // Carrito vacío = cobro nuevo: nunca reusar la llave del anterior (el
+  // backend devolvería la venta pasada en vez de registrar esta).
+  useEffect(() => { if (store.cart.length === 0) clientUuidRef.current = null }, [store.cart.length])
+  // Dueño de una venta encolada: solo su sesión la reenvía.
+  const duenoActual = (): DuenoVenta | undefined => {
+    const a = useAuthStore.getState()
+    return a.user ? { user_id: a.user.id, org_id: a.org?.id ?? null, branch_id: a.branch?.id ?? null } : undefined
+  }
   const total = usePOSStore((s) => s.total())
   const itemCount = usePOSStore((s) => s.itemCount())
   const pendingCount = usePOSStore((s) => s.parkedTickets.length)
@@ -318,13 +329,19 @@ export function POS() {
     if (valeUsado) {
       payments = [{ method: 'OTHER', amount: valeUsado.monto, reference: referenciaDeVale(valeUsado.code) }, ...payments]
     }
-    // Idempotencia: un identificador por INTENTO de cobro. La cola offline
-    // reenvia este mismo payload, asi que un reintento llega con el mismo
-    // valor y el backend devuelve la venta original en vez de duplicarla.
-    const clientUuid =
-      typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    // Idempotencia: un identificador por CARRITO, no por clic. Si el servidor
+    // guardó la venta pero la respuesta se perdió (502/504 del proxy), el
+    // segundo «Cobrar» llega con el mismo valor y el backend devuelve la venta
+    // original en vez de cobrarla otra vez. Se suelta al vaciar el carrito o
+    // ante un rechazo definitivo (la venta no se guardó). La cola offline
+    // reenvía este mismo payload.
+    if (!clientUuidRef.current) {
+      clientUuidRef.current =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    }
+    const clientUuid = clientUuidRef.current
     const payload = {
       client_uuid: clientUuid,
       ...customerFields(store.customerId, store.customerName),
@@ -343,6 +360,7 @@ export function POS() {
     }
     try {
       const sale = await salesApi.create(payload)
+      clientUuidRef.current = null
       store.clearCart()
       const parkedId = store.currentParkedId
       if (parkedId) {
@@ -373,8 +391,12 @@ export function POS() {
       // Red caída: encolar en IndexedDB y liberar el carrito para seguir operando.
       if (isNetworkError(err)) {
         try {
-          await enqueueSale(payload)
+          await enqueueSale(payload, duenoActual())
+          clientUuidRef.current = null
           store.clearCart()
+          // El vale ya va dentro de la venta encolada: si se queda puesto, la
+          // siguiente venta lo vuelve a usar.
+          if (valeUsado) quitarVale()
           setPayModal(null)
           const updated = await listPending()
           setOfflineQueue(updated)
@@ -386,6 +408,8 @@ export function POS() {
           showToast('No se pudo guardar la venta offline', 'error')
         }
       } else {
+        const status = (err as { response?: { status?: number } })?.response?.status
+        if (esRechazoDefinitivo(status)) clientUuidRef.current = null
         // El motivo del rechazo es lo único que la cajera puede accionar con el
         // dinero ya en la mano, así que se muestra tal cual. `detail` llega como
         // texto en los HTTPException de create_sale y como arreglo en los 422 de
@@ -443,7 +467,7 @@ export function POS() {
       }
       const result = await flushPending((payload) =>
         salesApi.create(saneaCobro(payload as Parameters<typeof salesApi.create>[0],
-                                   hayPropina, hayFactura)))
+                                   hayPropina, hayFactura)), duenoActual())
       if (result.droppedMessages.length > 0) {
         // Prioridad sobre el "enviadas": esto es dinero cobrado que no quedó
         // registrado, y el aviso se queda en pantalla hasta que lo cierren.

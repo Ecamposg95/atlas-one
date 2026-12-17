@@ -27,6 +27,7 @@ export const NAV_ADMIN: PlatformNavItem[] = [
   { label: 'Incidents',     icon: 'fa-fire',         to: '/platform/incidents' },
   { label: 'API keys',      icon: 'fa-key',          to: '/platform/api-keys' },
   { label: 'Audit Log',     icon: 'fa-scroll',       to: '/platform/audit' },
+  { label: 'Mi seguridad',  icon: 'fa-lock',         to: '/platform/seguridad' },
 ]
 
 /** Las 4 entradas de la barra inferior en teléfono; el resto va en la hoja "Más". */

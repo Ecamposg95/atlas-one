@@ -12,6 +12,7 @@ import enum
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -85,6 +86,17 @@ class User(Base):
     # concede el administrador desde Usuarios; apagado por omisión.
     precio_libre_pos = Column(Boolean, default=False, nullable=False, server_default="false")
     branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True)
+    # Sesiones (2026-12-15): el JWT lleva `tv`; si no coincide con esta columna
+    # la sesión ya no vale. Subirla (`app.core.security.sesiones.cerrar_sesiones`)
+    # cierra todas las sesiones abiertas de la persona: al cambiar su contraseña,
+    # desactivarla, quitarle el rol de plataforma o a petición.
+    token_version = Column(Integer, default=0, nullable=False, server_default="0")
+    # Verificación en dos pasos (TOTP, app/core/security/totp.py). El secreto va
+    # cifrado; `totp_activo` solo se enciende tras confirmar un código, y
+    # `totp_ultimo_paso` impide reusar un código ya aceptado. Nunca se exponen.
+    totp_secret = Column(String, nullable=True)
+    totp_activo = Column(Boolean, default=False, nullable=False, server_default="false")
+    totp_ultimo_paso = Column(BigInteger, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     # Platform role (SaaS)

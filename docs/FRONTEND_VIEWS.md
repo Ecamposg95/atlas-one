@@ -533,6 +533,8 @@ Las vistas marcadas 📱 se adaptan a teléfono con el kit de `components/ui/` (
 ## 8. Platform — núcleo (super-admin SaaS)
 
 > Todo bajo `/platform/*`, gate SUPERADMIN, dentro de `PlatformLayout`, tema `platform-v2.css` (`--p-*`). Dos generaciones conviven: **v2 "Editorial"** (Metrics/Health, `components/platform/v2/*`) y **v1 "PageShell"** (el resto: `PlatformPageShell` + `DataTable` + `SideDrawer` + `ConfirmModal`).
+>
+> Reglas de la fase 5 (2026-12-15): las listas (`getUsers/getOrgs/getBranches`) se traen enteras con `traerTodo` de `api/platform.ts` (página por página; antes se cortaban en 100 sin aviso); una pantalla que recarga al cambiar un filtro o la URL usa `hooks/usePeticionVigente.ts` para que la respuesta vieja no pise la nueva; rejillas con `p-rejilla-kpi` / `p-dividido` / `p-uno-dos` de `platform-v2.css` (una columna bajo 768 px), no `gridTemplateColumns` fijo en línea.
 
 ### `/platform` — Layout del panel
 - **Archivo:** `pages/platform/PlatformLayout.tsx` (165 líneas)
@@ -557,10 +559,10 @@ Las vistas marcadas 📱 se adaptan a teléfono con el kit de `components/ui/` (
 - **Componentes clave:** `PlatformPageShell`, `DataTable`, `RowMenu`, `SideDrawer`, `PlatformOrgWizard` (`?new=1`), `ConfirmModal` typed-name. Tema v1.
 
 ### `/platform/organizations/:orgId` — Detalle de organización
-- **Archivo:** `pages/platform/PlatformOrgDetail.tsx` (1317 líneas)
+- **Archivo:** `pages/platform/PlatformOrgDetail.tsx` (~1040 líneas) + `pages/platform/org/`: `estilosDetalle.ts`, `ConfirmacionesOrg.tsx`, `PestanasSucursalesUsuarios.tsx`, `SeccionModulosDisponibles.tsx`, `SeccionSuscripcion.tsx` (partida en la fase 5, 2026-12-15)
 - **Propósito:** Vista 360: editar, gestionar módulos (toggle), upsell, aplicar/resetear preset, sucursales/usuarios (tabs), impersonar, zona peligrosa.
 - **Datos/API:** carga paralela `getOrg/getOrgModules/getUsers/getBranches/getPresets/getModulesCatalog/getUpsellRecommendations`; acciones `toggleModule/updateOrg/setIndustry/applyPreset/resetPreset/archiveOrg/deleteOrg/impersonate`. `useImpersonationStore`.
-- **Notas:** Toggle de módulos optimista con rollback. Impersonación registra en AuditLog → `/hq/operations`. "Reset config" es placeholder sin backend. Tema v1.
+- **Notas:** Toggle de módulos optimista con rollback. Impersonación registra en AuditLog → `/hq/operations`. Cambiar de organización a media carga no pinta datos de la anterior (`usePeticionVigente`). Tema v1.
 
 ### `/platform/suscripciones` — Suscripciones
 - **Archivo:** `pages/platform/PlatformSuscripciones.tsx`
@@ -642,7 +644,13 @@ Las vistas marcadas 📱 se adaptan a teléfono con el kit de `components/ui/` (
 - **Archivo:** `pages/platform/PlatformAuditLog.tsx` (765 líneas)
 - **Propósito:** Bitácora cross-tenant de acciones admin, timeline inverso agrupado por día, filtros, payload expandible.
 - **Datos/API:** `platformApi.getAuditLogs`, `getUsers` (resolver actores). Acción/actor en cliente.
-- **Notas:** IMPERSONATE resaltado (`--p-magenta`). "Cargar más" paginación client-side. Solo lectura.
+- **Notas:** IMPERSONATE resaltado (`--p-magenta`). Pide 500 por página al servidor (`offset`); «Cargar más» muestra de 50 en 50 y, al agotar lo cargado, trae la siguiente página (antes: 1000 una sola vez, lo más viejo nunca se veía). Los chips de acción y el actor filtran lo ya cargado. Solo lectura.
+
+### `/platform/seguridad` — Mi seguridad
+- **Archivo:** `pages/platform/PlatformSeguridad.tsx`
+- **Propósito:** Verificación en dos pasos de la propia cuenta (activar con clave escrita o enlace `otpauth://`, desactivar con contraseña + código) y «Cerrar todas mis sesiones».
+- **Datos/API:** `authApi.estado2fa/iniciar2fa/activar2fa/desactivar2fa/cerrarTodasLasSesiones`.
+- **Notas:** Sin QR (no se sumó dependencia). En Usuarios, el menú de cada fila suma «Cerrar sesiones» y «Quitar 2 pasos» (SUPERADMIN). El login pide el código en un segundo formulario (`FormularioCodigo` de `pages/Login.tsx`).
 
 ### `/platform/cash-audit`, `/:sessionId` — Cash audit
 - **Archivo:** `pages/platform/PlatformCashAudit.tsx` (219 líneas)
@@ -650,15 +658,8 @@ Las vistas marcadas 📱 se adaptan a teléfono con el kit de `components/ui/` (
 - **Datos/API:** `cashAuditApi.getAuditLog/getSummary` (no `platformApi`).
 - **Notas:** Timeline vacío = sesión anterior a F3. **Gotcha:** auto-load con `useState(() => …)` initializer.
 
-### `/mobile/platform` — Monitor móvil de plataforma
-- **Archivo:** `pages/platform/MobilePlatformMonitor.tsx` (78 líneas)
-- **Propósito:** Lista móvil de solo lectura de orgs con métricas resumidas.
-- **Datos/API:** `client.get('/platform/organizations')` directo. **Tailwind** (no `platform-v2.css`).
-
-### `/mobile/platform/org/:orgId` — Detalle móvil de organización
-- **Archivo:** `pages/platform/MobileOrgDetail.tsx` (71 líneas)
-- **Propósito:** Detalle móvil de solo lectura de una org (sucursales, usuarios, ventas de hoy).
-- **Datos/API:** `client.get('/platform/organizations/:orgId')` directo. Tailwind. Hija de MobilePlatformMonitor.
+### `/mobile/platform`, `/mobile/platform/org/:orgId` — retiradas
+Redirigen a `/platform/metrics` (fase 4, 2026-12-15): la plataforma ya es responsiva y nadie las enlazaba. Eran la única pantalla abierta a SUPPORT, rol que hoy no tiene usuarios.
 
 ---
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { usePeticionVigente } from '../../hooks/usePeticionVigente'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   platformApi,
@@ -21,112 +22,14 @@ import { StatusBadge } from '../../components/platform/StatusBadge'
 import { SideDrawer } from '../../components/platform/SideDrawer'
 import { ConfirmModal } from '../../components/platform/ConfirmModal'
 import { SeccionSuscripcion } from './org/SeccionSuscripcion'
+import { PestanasSucursalesUsuarios } from './org/PestanasSucursalesUsuarios'
+import { SeccionModulosDisponibles } from './org/SeccionModulosDisponibles'
+import { DepsBlockedModal, SimpleConfirm } from './org/ConfirmacionesOrg'
+import { card, sectionTitle, inputStyle, labelStyle, buttonPrimary, buttonSecondary, buttonDanger, tableHeadCell, tableCell } from './org/estilosDetalle'
 import { errorDetailText } from '../../utils/errorDetail'
 import { rotuloNoDisponible } from '../../utils/estadoModulos'
 import { SelectorPerfilUi, PerfilEfectivoHint } from './SelectorPerfilUi'
 import { TablaDesplazable } from '../../components/ui/TablaDesplazable'
-
-// ── Inline shared styles (tokens) ────────────────────────────────────────────
-const card: React.CSSProperties = {
-  background: 'var(--p-surface)',
-  border: '1px solid var(--p-border)',
-  borderRadius: 6,
-  padding: '1rem 1.25rem',
-}
-
-const sectionTitle: React.CSSProperties = {
-  fontSize: '0.7rem',
-  color: 'var(--p-muted)',
-  textTransform: 'uppercase',
-  letterSpacing: '0.08em',
-  fontWeight: 600,
-  margin: 0,
-}
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  background: 'var(--p-surface-2)',
-  color: 'var(--p-text)',
-  border: '1px solid var(--p-border)',
-  borderRadius: 4,
-  padding: '8px 10px',
-  fontSize: 13,
-  outline: 'none',
-  boxSizing: 'border-box',
-}
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: '0.65rem',
-  color: 'var(--p-muted)',
-  textTransform: 'uppercase',
-  letterSpacing: '0.08em',
-  fontWeight: 600,
-  marginBottom: 4,
-}
-
-const buttonPrimary: React.CSSProperties = {
-  background: 'var(--p-teal)',
-  color: 'var(--dax-on-accent)',
-  fontWeight: 600,
-  border: 'none',
-  padding: '8px 14px',
-  borderRadius: 4,
-  fontSize: 12,
-  cursor: 'pointer',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-}
-
-const buttonSecondary: React.CSSProperties = {
-  background: 'var(--p-surface-2)',
-  color: 'var(--p-text)',
-  border: '1px solid var(--p-border)',
-  padding: '8px 14px',
-  borderRadius: 4,
-  fontSize: 12,
-  fontWeight: 600,
-  cursor: 'pointer',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-}
-
-const buttonDanger: React.CSSProperties = {
-  background: 'rgba(239,68,68,0.12)',
-  color: 'var(--p-danger)',
-  border: '1px solid rgba(239,68,68,0.4)',
-  padding: '8px 14px',
-  borderRadius: 4,
-  fontSize: 12,
-  fontWeight: 600,
-  cursor: 'pointer',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-}
-
-const tableHeadCell: React.CSSProperties = {
-  padding: '10px 14px',
-  textAlign: 'left',
-  color: 'var(--p-muted)',
-  fontSize: '0.7rem',
-  textTransform: 'uppercase',
-  letterSpacing: '0.08em',
-  fontWeight: 600,
-  borderBottom: '1px solid var(--p-border)',
-}
-
-const tableCell: React.CSSProperties = {
-  padding: '10px 14px',
-  borderBottom: '1px solid var(--p-border)',
-  color: 'var(--p-text)',
-  fontSize: 13,
-  verticalAlign: 'middle',
-}
-
-type Tab = 'branches' | 'users'
 
 type EditFormState = {
   name: string
@@ -149,101 +52,6 @@ const EMPTY_EDIT: EditFormState = {
 }
 
 // Simple (non-typed) confirm modal — used for low-risk confirms (apply / reset preset).
-function SimpleConfirm({
-  open, title, message, confirmLabel = 'Confirmar', destructive, busy, onClose, onConfirm,
-}: {
-  open: boolean; title: string; message: React.ReactNode; confirmLabel?: string
-  destructive?: boolean; busy?: boolean; onClose: () => void; onConfirm: () => void
-}) {
-  if (!open) return null
-  const accent = destructive ? 'var(--p-danger)' : 'var(--p-teal)'
-  return (
-    <div onClick={onClose} style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
-      zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center',
-    }}>
-      <div onClick={e => e.stopPropagation()} style={{
-        background: 'var(--p-surface)', border: `1px solid ${accent}`,
-        borderRadius: 6, padding: 20, width: 460, maxWidth: '90vw',
-      }}>
-        <h3 style={{ margin: 0, color: 'var(--p-text)', fontSize: '1rem', fontWeight: 600 }}>{title}</h3>
-        <div style={{ color: 'var(--p-muted)', fontSize: '0.85rem', margin: '10px 0 16px' }}>{message}</div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button onClick={onClose} disabled={busy} style={buttonSecondary}>Cancelar</button>
-          <button
-            onClick={onConfirm}
-            disabled={busy}
-            style={{
-              background: accent, color: destructive ? '#fff' : 'var(--dax-on-accent)',
-              fontWeight: 600, border: 'none', padding: '8px 16px',
-              borderRadius: 4, fontSize: 12, cursor: 'pointer',
-              opacity: busy ? 0.5 : 1,
-            }}
-          >
-            {busy ? '...' : confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Modal for delete-blocked-by-deps (informational, non-confirmable).
-function DepsBlockedModal({
-  open, orgName, deps, onClose, onArchive, canArchive,
-}: {
-  open: boolean; orgName: string; deps: OrgDependencies | null
-  onClose: () => void; onArchive?: () => void; canArchive: boolean
-}) {
-  if (!open) return null
-  return (
-    <div onClick={onClose} style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
-      zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center',
-    }}>
-      <div onClick={e => e.stopPropagation()} style={{
-        background: 'var(--p-surface)', border: '1px solid var(--p-warning)',
-        borderRadius: 6, padding: 20, width: 460, maxWidth: '90vw',
-      }}>
-        <h3 style={{ margin: 0, color: 'var(--p-text)', fontSize: '1rem', fontWeight: 600 }}>
-          <i className="fa-solid fa-triangle-exclamation" style={{ color: 'var(--p-warning)', marginRight: 8 }} />
-          Eliminación bloqueada
-        </h3>
-        <p style={{ color: 'var(--p-muted)', fontSize: '0.85rem', margin: '8px 0 12px' }}>
-          <strong style={{ color: 'var(--p-text)' }}>{orgName}</strong> tiene dependencias activas. Para eliminar,
-          primero debes archivarla o migrar/eliminar:
-        </p>
-        <ul style={{
-          margin: '0 0 16px', padding: 12,
-          background: 'rgba(245,158,11,0.05)',
-          border: '1px solid rgba(245,158,11,0.2)',
-          borderRadius: 4, listStyle: 'none',
-          color: 'var(--p-warning)', fontSize: 12,
-        }}>
-          {(deps?.branches ?? 0) > 0 && (
-            <li><i className="fa-solid fa-circle-dot" style={{ fontSize: 6, marginRight: 8 }} />{deps?.branches} sucursal(es)</li>
-          )}
-          {(deps?.users ?? 0) > 0 && (
-            <li><i className="fa-solid fa-circle-dot" style={{ fontSize: 6, marginRight: 8 }} />{deps?.users} usuario(s) asociado(s)</li>
-          )}
-        </ul>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button onClick={onClose} style={buttonSecondary}>Cerrar</button>
-          {canArchive && onArchive && (
-            <button onClick={onArchive} style={{
-              background: 'var(--p-warning)', color: '#000', fontWeight: 600,
-              border: 'none', padding: '8px 16px', borderRadius: 4, fontSize: 12, cursor: 'pointer',
-            }}>
-              <i className="fa-solid fa-box-archive" style={{ marginRight: 6 }} />
-              Archivar en su lugar
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export function PlatformOrgDetail() {
   const { orgId } = useParams<{ orgId: string }>()
   const id = Number(orgId)
@@ -269,9 +77,7 @@ export function PlatformOrgDetail() {
   const [cambiandoPlan, setCambiandoPlan] = useState(false)
   const [cambiandoPerfil, setCambiandoPerfil] = useState(false)
   const [upsellLoading, setUpsellLoading] = useState(false)
-  const [activatingModule, setActivatingModule] = useState<string | null>(null)
 
-  const [tab, setTab] = useState<Tab>('branches')
 
   // Module toggle busy
   const [togglingModule, setTogglingModule] = useState<string | null>(null)
@@ -317,7 +123,11 @@ export function PlatformOrgDetail() {
     }
   }
 
+  // Pasar de una organización a otra (o recargar) a media carga: lo de la
+  // organización anterior no se pinta encima de la nueva.
+  const nuevoTurno = usePeticionVigente()
   const load = async () => {
+    const vigente = nuevoTurno()
     setLoading(true)
     setLoadError(false)
     try {
@@ -331,6 +141,7 @@ export function PlatformOrgDetail() {
         platformApi.getPlans().catch(() => [] as Plan[]),
         platformApi.getPlanUso(id).catch(() => null),
       ])
+      if (!vigente()) return
       loadUpsell()
       setOrg(o)
       setModules(m)
@@ -353,13 +164,14 @@ export function PlatformOrgDetail() {
       const current = p.find((pr: IndustryPreset) => pr.industry_type === o.industry_type)
       setSelectedPresetId(current?.id ?? (p[0]?.id ?? null))
     } catch (err: any) {
+      if (!vigente()) return
       const status = err?.response?.status
       if (status !== 404) {
         toast.error(err?.response?.data?.detail || 'Error cargando la organización')
       }
       setLoadError(true)
     } finally {
-      setLoading(false)
+      if (vigente()) setLoading(false)
     }
   }
 
@@ -869,132 +681,8 @@ export function PlatformOrgDetail() {
         )}
       </section>
 
-      {/* ── Sección Módulos disponibles (upsell) ─────────────────────── */}
-      <section style={card}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-          <p style={sectionTitle}>
-            <i className="fa-solid fa-arrow-up-right-dots" style={{ marginRight: 6, color: 'var(--p-teal)' }} />
-            Módulos disponibles
-          </p>
-          <span style={{ fontSize: 11, color: 'var(--p-muted)' }}>
-            {upsell ? `${upsell.recommendations.length} disponibles` : '—'}
-          </span>
-        </div>
-
-        {upsellLoading && (
-          <p style={{ fontSize: 12, color: 'var(--p-muted)' }}>Cargando recomendaciones...</p>
-        )}
-
-        {!upsellLoading && upsell && upsell.recommendations.length === 0 && (
-          <p style={{ fontSize: 12, color: 'var(--p-muted)', fontStyle: 'italic' }}>
-            Tu organización tiene todos los módulos recomendados activos.
-          </p>
-        )}
-
-        {!upsellLoading && upsell && upsell.recommendations.length > 0 && (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-            gap: 12,
-          }}>
-            {upsell.recommendations.map(rec => {
-              const busy = activatingModule === rec.module_key
-              return (
-                <div
-                  key={rec.module_key}
-                  style={{
-                    background: 'var(--p-bg)',
-                    border: `1px solid ${rec.in_recommended_preset ? 'var(--p-teal)' : 'var(--p-border)'}`,
-                    borderRadius: 6,
-                    padding: 14,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {rec.icon && <i className={`fa-solid ${rec.icon}`} style={{ color: 'var(--p-cyan)' }} />}
-                    <span style={{ fontWeight: 600, fontSize: 13 }}>{rec.module_name}</span>
-                    <span style={{
-                      fontSize: 9,
-                      padding: '1px 6px',
-                      borderRadius: 3,
-                      fontWeight: 600,
-                      letterSpacing: '0.04em',
-                      background: rec.status === 'BETA' ? 'rgba(245,158,11,0.18)' : 'rgba(34,197,94,0.15)',
-                      color: rec.status === 'BETA' ? 'var(--p-warning)' : 'var(--p-success)',
-                    }}>
-                      {rec.status}
-                    </span>
-                  </div>
-
-                  {rec.plan_minimo && (
-                    <span style={{ fontSize: 11, color: 'var(--p-muted)' }}>
-                      Incluido desde {nombrePlan(rec.plan_minimo)}
-                    </span>
-                  )}
-
-                  {rec.in_recommended_preset && (
-                    <span style={{
-                      fontSize: 10,
-                      color: 'var(--p-teal)',
-                      fontWeight: 600,
-                      letterSpacing: '0.04em',
-                      textTransform: 'uppercase',
-                    }}>
-                      <i className="fa-solid fa-star" style={{ marginRight: 4 }} />
-                      Recomendado para tu plan
-                    </span>
-                  )}
-
-                  {rec.upgrade_prompt && (
-                    <p style={{ margin: 0, fontSize: 12, color: 'var(--p-muted)', lineHeight: 1.4 }}>
-                      {rec.upgrade_prompt}
-                    </p>
-                  )}
-
-                  {rec.value_props.length > 0 && (
-                    <ul style={{ margin: 0, paddingLeft: 18, fontSize: 11, color: 'var(--p-text)' }}>
-                      {rec.value_props.map((vp, i) => <li key={i}>{vp}</li>)}
-                    </ul>
-                  )}
-
-                  <button
-                    onClick={async () => {
-                      setActivatingModule(rec.module_key)
-                      try {
-                        await platformApi.toggleModule(id, rec.module_key, true)
-                        toast.success(`${rec.module_name} activado`)
-                        await Promise.all([loadUpsell(), load()])
-                      } catch (err: any) {
-                        toast.error(err?.response?.data?.detail || 'No se pudo activar')
-                      } finally {
-                        setActivatingModule(null)
-                      }
-                    }}
-                    disabled={busy}
-                    style={{
-                      background: 'var(--p-teal)',
-                      color: 'var(--dax-on-accent)',
-                      fontWeight: 600,
-                      border: 'none',
-                      padding: '6px 12px',
-                      borderRadius: 4,
-                      fontSize: 11,
-                      cursor: busy ? 'wait' : 'pointer',
-                      opacity: busy ? 0.6 : 1,
-                      marginTop: 'auto',
-                    }}
-                  >
-                    <i className="fa-solid fa-plus" style={{ marginRight: 6 }} />
-                    {busy ? 'Activando...' : 'Activar'}
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </section>
+      <SeccionModulosDisponibles id={id} upsell={upsell} upsellLoading={upsellLoading}
+        onActivado={() => Promise.all([loadUpsell(), load()])} />
 
       {/* ── Sección Preset ────────────────────────────────────────────── */}
       <section style={card}>
@@ -1005,7 +693,7 @@ export function PlatformOrgDetail() {
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 320px) 1fr', gap: 16, alignItems: 'start' }}>
+        <div className="p-dividido" style={{ gap: 16, alignItems: 'start' }}>
           <div>
             <label style={labelStyle}>Seleccionar preset</label>
             <select
@@ -1100,140 +788,7 @@ export function PlatformOrgDetail() {
         </div>
       </section>
 
-      {/* ── Tabs Sucursales / Usuarios ────────────────────────────────── */}
-      <section style={{ ...card, padding: 0, overflow: 'hidden' }}>
-        <div style={{
-          display: 'flex',
-          borderBottom: '1px solid var(--p-border)',
-          background: 'var(--p-surface)',
-        }}>
-          {([
-            { key: 'branches', label: `Sucursales (${counts.branches})`, icon: 'fa-store' },
-            { key: 'users', label: `Usuarios (${counts.users})`, icon: 'fa-users' },
-          ] as { key: Tab; label: string; icon: string }[]).map(t => (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              style={{
-                background: 'transparent',
-                color: tab === t.key ? 'var(--p-teal)' : 'var(--p-muted)',
-                border: 'none',
-                borderBottom: `2px solid ${tab === t.key ? 'var(--p-teal)' : 'transparent'}`,
-                padding: '12px 18px',
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: 'pointer',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <i className={`fa-solid ${t.icon}`} />
-              {t.label}
-            </button>
-          ))}
-          <div style={{ flex: 1 }} />
-          <Link
-            to={tab === 'branches' ? `/platform/branches?org=${id}` : `/platform/users?org=${id}`}
-            style={{
-              alignSelf: 'center',
-              marginRight: 12,
-              fontSize: 11,
-              color: 'var(--p-cyan)',
-              textDecoration: 'none',
-              fontWeight: 600,
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-            }}
-          >
-            Ver todos <i className="fa-solid fa-arrow-right" style={{ marginLeft: 4 }} />
-          </Link>
-        </div>
-
-        {tab === 'branches' && (
-          <TablaDesplazable>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead style={{ background: 'var(--p-surface-2)' }}>
-                <tr>
-                  <th style={tableHeadCell}>Sucursal</th>
-                  <th style={tableHeadCell}>Tipo</th>
-                  <th style={tableHeadCell}>Dirección</th>
-                  <th style={tableHeadCell}>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {branches.length === 0 ? (
-                  <tr><td colSpan={4} style={{ ...tableCell, textAlign: 'center', color: 'var(--p-muted)', padding: '2rem' }}>Sin sucursales</td></tr>
-                ) : branches.map(b => (
-                  <tr key={b.id}>
-                    <td style={tableCell}>
-                      <div style={{ fontWeight: 600 }}>{b.name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--p-muted)', fontFamily: 'monospace' }}>#{b.id}</div>
-                    </td>
-                    <td style={tableCell}>
-                      <span style={{
-                        background: 'var(--p-surface-2)',
-                        color: 'var(--p-text)',
-                        padding: '2px 8px',
-                        borderRadius: 4,
-                        fontFamily: 'monospace',
-                        fontSize: 11,
-                      }}>{b.branch_type}</span>
-                    </td>
-                    <td style={{ ...tableCell, color: 'var(--p-muted)' }}>{b.address || '—'}</td>
-                    <td style={tableCell}>
-                      {b.is_active ? <StatusBadge status="active" /> : <StatusBadge status="inactive" />}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TablaDesplazable>
-        )}
-
-        {tab === 'users' && (
-          <TablaDesplazable>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead style={{ background: 'var(--p-surface-2)' }}>
-                <tr>
-                  <th style={tableHeadCell}>Usuario</th>
-                  <th style={tableHeadCell}>Rol</th>
-                  <th style={tableHeadCell}>Email</th>
-                  <th style={tableHeadCell}>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.length === 0 ? (
-                  <tr><td colSpan={4} style={{ ...tableCell, textAlign: 'center', color: 'var(--p-muted)', padding: '2rem' }}>Sin usuarios</td></tr>
-                ) : users.map(u => (
-                  <tr key={u.id}>
-                    <td style={tableCell}>
-                      <div style={{ fontWeight: 600 }}>{u.full_name || u.username}</div>
-                      <div style={{ fontSize: 11, color: 'var(--p-muted)', fontFamily: 'monospace' }}>@{u.username}</div>
-                    </td>
-                    <td style={tableCell}>
-                      <span style={{
-                        background: 'var(--p-surface-2)',
-                        color: 'var(--p-text)',
-                        padding: '2px 8px',
-                        borderRadius: 4,
-                        fontFamily: 'monospace',
-                        fontSize: 11,
-                      }}>{u.role}</span>
-                    </td>
-                    <td style={{ ...tableCell, color: 'var(--p-muted)' }}>{u.email || '—'}</td>
-                    <td style={tableCell}>
-                      {u.is_active ? <StatusBadge status="active" /> : <StatusBadge status="inactive" />}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TablaDesplazable>
-        )}
-      </section>
+      <PestanasSucursalesUsuarios id={id} branches={branches} users={users} />
 
       {/* ── Danger Zone ───────────────────────────────────────────────── */}
       <section style={{
@@ -1266,28 +821,6 @@ export function PlatformOrgDetail() {
             <button onClick={() => setArchiveOpen(true)} style={buttonDanger} disabled={!org.is_active}>
               <i className="fa-solid fa-box-archive" />
               {org.is_active ? 'Archivar' : 'Ya archivada'}
-            </button>
-          </div>
-
-          {/* Reset config (placeholder) */}
-          <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            gap: 12, padding: '10px 0', borderBottom: '1px solid rgba(239,68,68,0.15)',
-          }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--p-text)' }}>Reset de configuración</div>
-              <div style={{ fontSize: 12, color: 'var(--p-muted)', marginTop: 2 }}>
-                Limpia toda la configuración (presets, módulos, parámetros). <em>TODO backend.</em>
-              </div>
-            </div>
-            <button
-              onClick={() => {
-                console.warn('[PlatformOrgDetail] Reset configuración solicitado para org', id, '— endpoint dedicado pendiente.')
-                toast.warning('TODO backend: endpoint de reset de configuración aún no existe')
-              }}
-              style={buttonDanger}
-            >
-              <i className="fa-solid fa-rotate-left" /> Reset config
             </button>
           </div>
 

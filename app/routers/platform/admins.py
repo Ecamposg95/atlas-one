@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.models.users import User, PlatformRole
+from app.core.security.sesiones import cerrar_sesiones
 from app.core.security import get_password_hash
 from app.modules.platform.dependencies import require_platform_admin
 
@@ -166,6 +167,8 @@ def change_admin_role(
     _exigir_que_quede_un_superadmin(db, user, body.platform_role, current_user)
     old_role = user.platform_role.value if hasattr(user.platform_role, 'value') else str(user.platform_role)
     user.platform_role = PlatformRole(body.platform_role)
+    if old_role != body.platform_role:
+        cerrar_sesiones(user)
     write_audit(db, actor_user_id=current_user.id, action="CHANGE_ADMIN_ROLE",
                 entity_type="USER", entity_id=str(user.id),
                 meta={"from": old_role, "to": body.platform_role})
@@ -188,6 +191,7 @@ def revoke_platform_admin(
         raise HTTPException(404, "Usuario no encontrado")
     _exigir_que_quede_un_superadmin(db, user, "NONE", current_user)
     user.platform_role = PlatformRole.NONE
+    cerrar_sesiones(user)
     write_audit(db, actor_user_id=current_user.id, action="REVOKE_ADMIN",
                 entity_type="USER", entity_id=str(user.id))
     db.commit()

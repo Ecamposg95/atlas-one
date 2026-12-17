@@ -122,6 +122,9 @@ export function PlatformUsers() {
 
   // Delete
   const [delTarget, setDelTarget] = useState<PlatformUser | null>(null)
+  // Fase 3: cerrar sesiones / quitar verificación en dos pasos.
+  const [accesoTarget, setAccesoTarget] = useState<{ tipo: 'sesiones' | '2fa'; user: PlatformUser } | null>(null)
+  const [accesoBusy, setAccesoBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
   const load = async () => {
@@ -261,6 +264,24 @@ export function PlatformUsers() {
     }
   }
 
+  const handleAcceso = async () => {
+    if (!accesoTarget || accesoBusy) return
+    setAccesoBusy(true)
+    try {
+      const { tipo, user } = accesoTarget
+      const r = tipo === 'sesiones'
+        ? await platformApi.revokeUserSessions(user.id)
+        : await platformApi.resetUser2fa(user.id)
+      toast.success(r.message)
+      setAccesoTarget(null)
+      if (tipo === '2fa') load()
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || 'No se pudo completar la acción')
+    } finally {
+      setAccesoBusy(false)
+    }
+  }
+
   const copyTempPassword = async () => {
     if (!resetResult) return
     try {
@@ -397,6 +418,8 @@ export function PlatformUsers() {
           isSuperAdmin={isSuperAdmin}
           onEdit={() => openEdit(u)}
           onResetPassword={() => setResetTarget(u)}
+          onRevokeSessions={() => setAccesoTarget({ tipo: 'sesiones', user: u })}
+          onReset2fa={() => setAccesoTarget({ tipo: '2fa', user: u })}
           onChangeRole={() => openChangeRole(u)}
           onDelete={() => setDelTarget(u)}
         />
@@ -785,6 +808,23 @@ export function PlatformUsers() {
         onClose={() => setDelTarget(null)}
         onConfirm={handleDelete}
       />
+
+      <ConfirmModal
+        open={!!accesoTarget}
+        title={accesoTarget
+          ? (accesoTarget.tipo === 'sesiones'
+            ? `Cerrar sesiones de @${accesoTarget.user.username}`
+            : `Quitar verificación en dos pasos a @${accesoTarget.user.username}`)
+          : ''}
+        message={accesoTarget?.tipo === '2fa'
+          ? 'Úsalo si perdió su teléfono. Podrá entrar solo con su contraseña y activarla de nuevo; también se cierran sus sesiones abiertas.'
+          : 'Sale de todos los equipos donde tenga la sesión abierta. Puede volver a entrar con su contraseña.'}
+        resourceName={accesoTarget?.user.username || ''}
+        destructive
+        busy={accesoBusy}
+        onClose={() => !accesoBusy && setAccesoTarget(null)}
+        onConfirm={handleAcceso}
+      />
     </PlatformPageShell>
   )
 }
@@ -798,6 +838,8 @@ interface RowActionsProps {
   isSuperAdmin: boolean
   onEdit: () => void
   onResetPassword: () => void
+  onRevokeSessions: () => void
+  onReset2fa: () => void
   onChangeRole: () => void
   onDelete: () => void
 }
@@ -807,6 +849,8 @@ function RowActions({
   isSuperAdmin,
   onEdit,
   onResetPassword,
+  onRevokeSessions,
+  onReset2fa,
   onChangeRole,
   onDelete,
 }: RowActionsProps) {
@@ -901,6 +945,8 @@ function RowActions({
           overflow: 'hidden',
         }}>
           {menuItem('Reset password', 'fa-key', onResetPassword, { disabled: !isSuperAdmin })}
+          {menuItem('Cerrar sesiones', 'fa-right-from-bracket', onRevokeSessions, { disabled: !isSuperAdmin })}
+          {user.totp_activo && menuItem('Quitar 2 pasos', 'fa-mobile-screen', onReset2fa, { disabled: !isSuperAdmin })}
           {menuItem('Cambiar rol', 'fa-id-badge', onChangeRole, { disabled: !isSuperAdmin })}
           {menuItem('Eliminar', 'fa-trash', onDelete, { danger: true, disabled: !isSuperAdmin })}
         </div>

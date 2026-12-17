@@ -124,7 +124,7 @@ def test_support_sigue_leyendo(client, org, auth_soporte):
         f"/api/platform/organizations/{org.id}",
         f"/api/platform/organizations/{org.id}/modules",
         f"/api/platform/organizations/{org.id}/dependencies",
-        "/api/platform/stats/global",
+        "/api/platform/stats/top-tenants",
         "/api/platform/branches",
         "/api/platform/users",
     ):

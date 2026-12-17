@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { todayStr } from '../../utils/dates'
 import { reportsApi, type ValuacionGrupo, type ValuacionInventario } from '../../api/reports'
 import { organizationApi, type Branch } from '../../api/organization'
 import { CabeceraPagina } from '../../components/ui/CabeceraPagina'
@@ -81,7 +82,7 @@ export function HQValorInventario() {
 
   const exportar = (d: ValuacionInventario | null, sufijo = '') => () => {
     if (!d) { toast.warning('Todavía no hay datos que exportar.'); return }
-    const fecha = new Date().toISOString().slice(0, 10)
+    const fecha = todayStr()
     descargarCsv(csvValuacion(d), `valor-tienda-${d.agrupar}${sufijo}-${fecha}.csv`)
   }
 

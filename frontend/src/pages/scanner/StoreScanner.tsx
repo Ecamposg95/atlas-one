@@ -147,7 +147,7 @@ export function StoreScanner() {
     if (!puedeEditar) { setSelected(p); return }
     setLoading(true)
     try {
-      setSelected(await productsApi.getById(p.id))
+      setSelected(await productsApi.getById(p.id, effectiveBranchId))
     } catch {
       setSelected(p)
     } finally {
@@ -924,15 +924,23 @@ function StockSection({
         reason: 'Inventario',
         notes: notes.trim() || undefined,
       })
-      const fresh = await productsApi.getById(product.id)
-      // El detalle no sabe qué variante se escaneó — se conserva la que ya
-      // teníamos para que el conteo siga sobre la misma talla/color.
-      onChanged({ ...fresh, matched_variant_id: product.matched_variant_id ?? fresh.matched_variant_id })
-      setCounted('')
-      setMsg(`Registrado: ${adj.kind} de ${adj.abs}.`)
     } catch (err) {
       const e = err as { response?: { data?: { detail?: unknown } } }
       setMsg(errorDetailText(e?.response?.data?.detail, 'No se pudo registrar el movimiento.'))
+      setBusy(false)
+      return
+    }
+    // Ya quedó guardado: si la relectura falla NO se dice "no se pudo" (la
+    // cajera reintentaba y el ajuste se aplicaba dos veces).
+    setCounted('')
+    setMsg(`Registrado: ${adj.kind} de ${adj.abs}.`)
+    try {
+      const fresh = await productsApi.getById(product.id, branchId)
+      // El detalle no sabe qué variante se escaneó — se conserva la que ya
+      // teníamos para que el conteo siga sobre la misma talla/color.
+      onChanged({ ...fresh, matched_variant_id: product.matched_variant_id ?? fresh.matched_variant_id })
+    } catch {
+      setMsg(`Registrado: ${adj.kind} de ${adj.abs}. No se pudo releer la existencia: vuelve a escanear antes de otro conteo.`)
     } finally {
       setBusy(false)
     }

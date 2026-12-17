@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { platformApi, AuditLog, PlatformUser } from '../../api/platform'
 import { toast } from '../../store/toastStore'
+import { usePeticionVigente } from '../../hooks/usePeticionVigente'
 
 import '../../styles/platform-v2.css'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const PAGE_SIZE = 50
+// Página del servidor. La bitácora crece sin fin: antes se pedían 1000 una vez
+// y lo más viejo no se podía ver nunca (fase 5, 2026-12-15).
+const SERVER_PAGE = 500
 
 // Common action kinds offered as quick-filter chips. The user can still type
 // arbitrary values in the free-text search; these are just fast paths.
@@ -129,6 +133,9 @@ export function PlatformAuditLog() {
   const [users, setUsers] = useState<PlatformUser[]>([])
   const [loading, setLoading] = useState(true)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [totalServer, setTotalServer] = useState(0)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const nuevoTurno = usePeticionVigente()
 
   // Filters
   const [actionChips, setActionChips] = useState<string[]>([])
@@ -148,20 +155,55 @@ export function PlatformAuditLog() {
   }, [])
 
   // ── Fetch logs when server-side filters change ─────────────────────────────
-  useEffect(() => {
-    setLoading(true)
-    setVisibleCount(PAGE_SIZE)
-    const params: Record<string, unknown> = { limit: 1000, offset: 0 }
+  const serverParams = (offset: number): Record<string, unknown> => {
+    const params: Record<string, unknown> = { limit: SERVER_PAGE, offset }
     if (startDate) params.start_date = startDate
     if (endDate) params.end_date = `${endDate}T23:59:59`
     if (entityType) params.entity_type = entityType
-    platformApi.getAuditLogs(params as never)
-      .then((res) => setLogs(res.items))
-      .catch((err: { response?: { data?: { detail?: string } } }) =>
-        toast.error(err?.response?.data?.detail || 'No se pudo cargar el audit log')
-      )
-      .finally(() => setLoading(false))
+    return params
+  }
+
+  useEffect(() => {
+    const vigente = nuevoTurno()
+    setLoading(true)
+    setVisibleCount(PAGE_SIZE)
+    platformApi.getAuditLogs(serverParams(0) as never)
+      .then((res) => {
+        if (!vigente()) return
+        setLogs(res.items)
+        setTotalServer(res.total)
+      })
+      .catch((err: { response?: { data?: { detail?: string } } }) => {
+        if (vigente()) toast.error(err?.response?.data?.detail || 'No se pudo cargar el audit log')
+      })
+      .finally(() => { if (vigente()) setLoading(false) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate, endDate, entityType])
+
+  const quedanEnServidor = Math.max(0, totalServer - logs.length)
+
+  /** Muestra 50 más; si ya se mostró todo lo cargado, trae la siguiente página del servidor. */
+  const cargarMas = async () => {
+    if (visibleCount + PAGE_SIZE <= filtered.length || quedanEnServidor === 0) {
+      setVisibleCount((c) => c + PAGE_SIZE)
+      return
+    }
+    if (loadingMore) return
+    const vigente = nuevoTurno()
+    setLoadingMore(true)
+    try {
+      const res = await platformApi.getAuditLogs(serverParams(logs.length) as never)
+      if (!vigente()) return
+      setLogs((prev) => [...prev, ...res.items])
+      setTotalServer(res.total)
+      setVisibleCount((c) => c + PAGE_SIZE)
+    } catch (err) {
+      const e = err as { response?: { data?: { detail?: string } } }
+      if (vigente()) toast.error(e?.response?.data?.detail || 'No se pudieron cargar más registros')
+    } finally {
+      if (vigente()) setLoadingMore(false)
+    }
+  }
 
   // ── Index users by id ──────────────────────────────────────────────────────
   const userMap = useMemo(() => {
@@ -506,15 +548,18 @@ export function PlatformAuditLog() {
             </section>
           ))}
 
-          {visibleCount < totalFiltered && (
+          {(visibleCount < totalFiltered || quedanEnServidor > 0) && (
             <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 24px' }}>
               <button
                 type="button"
                 className="btn"
-                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                onClick={cargarMas}
+                disabled={loadingMore}
               >
-                <i className="fa-solid fa-plus" />
-                Cargar más · quedan {totalFiltered - visibleCount}
+                <i className={`fa-solid ${loadingMore ? 'fa-spinner fa-spin' : 'fa-plus'}`} />
+                {quedanEnServidor > 0
+                  ? `Cargar más · ${quedanEnServidor} registros más antiguos sin cargar`
+                  : `Cargar más · quedan ${totalFiltered - visibleCount}`}
               </button>
             </div>
           )}

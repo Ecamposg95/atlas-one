@@ -1,4 +1,5 @@
 import client from './client'
+import { todayStr } from '../utils/dates'
 import { comprimirImagen } from '../utils/comprimirImagen'
 import type {
   Product,
@@ -255,8 +256,9 @@ export const productsApi = {
     return data
   },
 
-  getById: async (id: string): Promise<Product> => {
-    const { data } = await client.get<Product>(`/products/${id}`)
+  /** `branchId`: stock de esa sucursal (solo lo respeta el backend para admins). */
+  getById: async (id: string, branchId?: number | null): Promise<Product> => {
+    const { data } = await client.get<Product>(`/products/${id}`, branchId ? { params: { branch_id: branchId } } : undefined)
     return data
   },
 
@@ -584,7 +586,7 @@ export const productsApi = {
     const url = URL.createObjectURL(new Blob([res.data]))
     const a = document.createElement('a')
     a.href = url
-    const ts = new Date().toISOString().slice(0, 10)
+    const ts = todayStr()
     a.download = `catalogo_${ts}.xlsx`
     a.click()
     URL.revokeObjectURL(url)
@@ -624,7 +626,7 @@ export const productsApi = {
     const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
     a.href = url
-    const ts = new Date().toISOString().slice(0, 10)
+    const ts = todayStr()
     a.download = `etiquetas_${ts}.csv`
     a.click()
     URL.revokeObjectURL(url)
@@ -645,7 +647,7 @@ export const productsApi = {
     const url = URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = `revision_fiscal_${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `revision_fiscal_${todayStr()}.csv`
     a.click()
     URL.revokeObjectURL(url)
   },

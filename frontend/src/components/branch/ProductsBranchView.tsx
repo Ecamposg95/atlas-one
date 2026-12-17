@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { todayStr } from '../../utils/dates'
 import { useAuthStore } from '../../store/authStore'
 import { useModoBasico } from '../../store/enabledModulesStore'
 import { useEsTelefono, useIsMobile } from '../../hooks/useIsMobile'
@@ -793,7 +794,7 @@ function ImportExcelModal({ onClose, onDone }: ImportModalProps) {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `import-errors-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `import-errors-${todayStr()}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }

@@ -74,6 +74,18 @@ trae el derivado `has_reprint_pin: bool` (propiedad `User.has_reprint_pin`). El 
 prueba primero el PIN de los supervisores de la sucursal y luego su contraseña —
 mismo orden que ya existía, con el PIN como primer intento.
 
+Sesiones y verificación en dos pasos (2026-12-15, ALTERs en `railway_init.py`; ver
+[`RBAC.md §2`](RBAC.md)):
+- `users.token_version` (`Integer`, NOT NULL, default 0) — viaja en el JWT como `tv`;
+  `sesiones.py::cerrar_sesiones` lo sube y anula todo token emitido antes. Un token
+  sin `tv` cuenta como 0.
+- `users.totp_secret` (`String`, nullable) — secreto TOTP cifrado con una llave
+  derivada de `SECRET_KEY` (rotarla obliga a reactivar la verificación).
+- `users.totp_activo` (`Boolean`, NOT NULL, default false) — solo se enciende tras
+  confirmar un código.
+- `users.totp_ultimo_paso` (`BigInteger`, nullable) — último paso aceptado; impide
+  reusar un código. Ninguna de las tres de TOTP se expone en la API.
+
 ## Productos / Catálogo (`modules/products/models.py`, PK UUID)
 | Tabla | Propósito |
 |---|---|

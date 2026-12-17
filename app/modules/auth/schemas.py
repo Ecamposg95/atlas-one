@@ -47,3 +47,9 @@ class TokenWithUser(BaseModel):
     user: UserPayload
     organization: Optional[OrgPayload] = None
     branch: Optional[BranchPayload] = None
+
+
+class Desafio2FA(BaseModel):
+    """Contraseña correcta con verificación en dos pasos: falta el código."""
+    requires_2fa: bool = True
+    challenge: str

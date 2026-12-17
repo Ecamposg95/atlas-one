@@ -90,7 +90,10 @@ def test_no_se_quita_el_ultimo_superadmin(client, db, org, superadmin, auth_supe
     otro.platform_role = PlatformRole.SUPERADMIN
     superadmin.is_active = False
     db.commit()
-    r = client.patch(f"/api/platform/admins/{otro.id}/role", json={"platform_role": "NONE"}, headers=_h(otro))
+    # (Quitarle el rol cerró sus sesiones: entra de nuevo.)
+    from app.core.security.sesiones import token_de_sesion
+    r = client.patch(f"/api/platform/admins/{otro.id}/role", json={"platform_role": "NONE"},
+                     headers={"Authorization": f"Bearer {token_de_sesion(otro)}"})
     assert r.status_code == 409
 
 

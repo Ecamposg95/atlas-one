@@ -1,3 +1,4 @@
+import { alCerrarSesionDeTienda } from './sesionTienda'
 import { create } from 'zustand'
 import { organizationApi } from '../api/organization'
 
@@ -40,3 +41,6 @@ export const useBranchCountStore = create<BranchCountStore>((set, get) => ({
 export function esTiendaUnica(count: number | null): boolean {
   return count === 1
 }
+
+// Sesión de otra cajera/tienda en esta pestaña: empieza limpio (ver sesionTienda.ts).
+alCerrarSesionDeTienda(() => useBranchCountStore.getState().reset())

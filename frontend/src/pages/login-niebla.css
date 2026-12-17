@@ -211,3 +211,10 @@
   .ln-velo i, .ln-boton, .ln-campo input { transition: none; }
   .ln-boton__giro { animation-duration: 1.6s; }
 }
+
+/* Segundo paso del login: volver a usuario y contraseña. */
+.ln-volver {
+  align-self: center; background: none; border: 0; padding: 6px 8px;
+  font: inherit; font-size: 13px; color: var(--ln-tenue); cursor: pointer;
+}
+.ln-volver:hover { text-decoration: underline; text-underline-offset: 3px; }

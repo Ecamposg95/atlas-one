@@ -4,8 +4,14 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 
-const { login, navigate } = vi.hoisted(() => ({ login: vi.fn(), navigate: vi.fn() }))
-vi.mock('../../api/auth', () => ({ authApi: { login } }))
+const { login, loginConCodigo, navigate } = vi.hoisted(() => ({
+  login: vi.fn(), loginConCodigo: vi.fn(), navigate: vi.fn(),
+}))
+// Solo se simulan las llamadas; los ayudantes (pideCodigo, mensajeDeAcceso) son los reales.
+vi.mock('../../api/auth', async (original) => ({
+  ...(await original<typeof import('../../api/auth')>()),
+  authApi: { login, loginConCodigo },
+}))
 vi.mock('react-router-dom', async (original) => ({
   ...(await original<typeof import('react-router-dom')>()),
   useNavigate: () => navigate,
@@ -39,6 +45,7 @@ const entrar = (usuario: string, clave: string) => {
 beforeEach(() => {
   anchoDePantalla(false)
   login.mockReset()
+  loginConCodigo.mockReset()
   navigate.mockReset()
 })
 afterEach(cleanup)
@@ -109,6 +116,41 @@ describe('LoginPage en tema oscuro (Horizon)', () => {
     const alerta = await screen.findByRole('alert')
     expect(alerta.textContent).toBe('Usuario o contraseña incorrectos. Intenta de nuevo.')
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('con verificación en dos pasos pide el código y luego entra', async () => {
+    login.mockResolvedValue({ requires_2fa: true, challenge: 'reto-1' })
+    loginConCodigo.mockResolvedValue({
+      access_token: 't', organization: null, branch: null,
+      user: { id: 1, username: 'jefa', role: 'ADMINISTRADOR', platform_role: 'SUPERADMIN' },
+    })
+    pintar()
+    entrar('jefa', 'secreta')
+    const campo = await screen.findByLabelText('Código de verificación')
+    expect(navigate).not.toHaveBeenCalled()
+    fireEvent.change(campo, { target: { value: '123456' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() => expect(loginConCodigo).toHaveBeenCalledWith('reto-1', '123456'))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/platform/metrics'), { timeout: 2000 })
+  })
+
+  it('«Volver» regresa del código a usuario y contraseña', async () => {
+    login.mockResolvedValue({ requires_2fa: true, challenge: 'reto-1' })
+    pintar()
+    entrar('jefa', 'secreta')
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver' }))
+    expect(screen.getByLabelText('Contraseña')).not.toBeNull()
+  })
+
+  it('demasiados intentos: muestra el motivo del servidor', async () => {
+    login.mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 429, data: { detail: 'Demasiados intentos fallidos. Espera 3 minutos y vuelve a intentar.' } },
+    })
+    pintar()
+    entrar('caja', 'mala')
+    const alerta = await screen.findByRole('alert')
+    expect(alerta.textContent).toContain('Espera 3 minutos')
   })
 
   it('el ojo alterna el tipo de la contraseña', () => {

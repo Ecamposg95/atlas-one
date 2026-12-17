@@ -456,7 +456,11 @@ async def not_found_handler(request: Request, exc):
 
 @app.exception_handler(401)
 async def unauthorized_handler(request: Request, exc):
-    return JSONResponse(status_code=401, content={"detail": "No autenticado"})
+    # El motivo viaja (sesión cerrada, código incorrecto, clave mala): antes
+    # todo 401 decía "No autenticado" y la pantalla no podía explicar nada.
+    detail = getattr(exc, "detail", None) or "No autenticado"
+    headers = getattr(exc, "headers", None)
+    return JSONResponse(status_code=401, content={"detail": detail}, headers=headers)
 
 @app.exception_handler(403)
 async def forbidden_handler(request: Request, exc):

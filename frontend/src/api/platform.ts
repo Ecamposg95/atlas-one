@@ -1,4 +1,5 @@
 import client from './client'
+import { todayStr } from '../utils/dates'
 import type {
   ReportParams,
   PaginatedReport,
@@ -90,30 +91,8 @@ export interface PlatformUser {
   is_active: boolean
   created_at: string
   last_login?: string | null
-}
-
-export interface GlobalStats {
-  organizations: {
-    total: number
-    active: number
-    suspended: number
-    new_this_month: number
-    delta_30d: number
-  }
-  users: number
-  branches: number
-  sales: {
-    revenue: number
-    count: number
-    today: number
-    today_delta: number
-  }
-  activity_rate: number
-}
-
-export interface TrendsResponse {
-  revenue_trend: { date: string; revenue: number; count: number }[]
-  org_registrations: { date: string; count: number }[]
+  /** Verificación en dos pasos activa (fase 3). */
+  totp_activo?: boolean
 }
 
 export interface TopTenant {
@@ -362,19 +341,31 @@ export interface HealthRow {
 
 // ── API ──────────────────────────────────────────────────────────────────────
 
+/** Tamaño de página al traer listas completas (el backend acepta hasta 1000). */
+export const PAGINA_LISTA = 500
+
+/**
+ * Trae una lista entera pidiendo página tras página (`skip`/`limit`).
+ *
+ * Antes las pantallas pedían sin `limit` y el backend devolvía los primeros
+ * 100: pasado ese número, usuarios, sucursales u organizaciones desaparecían
+ * de la tabla sin ningún aviso (fase 5, 2026-12-15). Para en la primera página
+ * incompleta; el tope de páginas evita un ciclo sin fin si el backend ignorara
+ * `skip`.
+ */
+export async function traerTodo<T>(url: string, params: Record<string, unknown> = {}, maxPaginas = 40): Promise<T[]> {
+  const todo: T[] = []
+  for (let pagina = 0; pagina < maxPaginas; pagina++) {
+    const { data } = await client.get(url, { params: { ...params, skip: pagina * PAGINA_LISTA, limit: PAGINA_LISTA } })
+    const filas: T[] = Array.isArray(data) ? data : ((data as { items?: T[] })?.items ?? [])
+    todo.push(...filas)
+    if (filas.length < PAGINA_LISTA) break
+  }
+  return todo
+}
+
 export const platformApi = {
   // Stats
-  globalStats: () =>
-    client.get<GlobalStats>('/platform/stats/global').then((r) => r.data),
-
-  trends: () =>
-    client.get<TrendsResponse>('/platform/stats/trends').then((r) => r.data),
-
-  industryDistribution: () =>
-    client.get<{ industry: string; count: number }[]>('/platform/stats/industry-distribution').then((r) =>
-      Array.isArray(r.data) ? r.data : (r.data as any)?.items ?? []
-    ),
-
   topTenants: (limit = 5) =>
     client.get<TopTenant[]>(
       `/platform/stats/top-tenants?limit=${limit}`
@@ -382,9 +373,7 @@ export const platformApi = {
 
   // Organizations
   getOrgs: (params?: { include_archived?: boolean }) =>
-    client.get<PlatformOrg[]>('/platform/organizations', { params }).then((r) =>
-      Array.isArray(r.data) ? r.data : (r.data as any)?.items ?? []
-    ),
+    traerTodo<PlatformOrg>('/platform/organizations', params ?? {}),
 
   getOrgDependencies: (id: number) =>
     client.get<OrgDependencies>(`/platform/organizations/${id}/dependencies`).then((r) => r.data),
@@ -445,11 +434,9 @@ export const platformApi = {
 
   // Branches
   getBranches: (orgId?: number, params?: { include_archived?: boolean }) =>
-    client.get<PlatformBranch[]>('/platform/branches', {
-      params: { ...(orgId ? { organization_id: orgId } : {}), ...(params ?? {}) },
-    }).then((r) =>
-      Array.isArray(r.data) ? r.data : (r.data as any)?.items ?? []
-    ),
+    traerTodo<PlatformBranch>('/platform/branches', {
+      ...(orgId ? { organization_id: orgId } : {}), ...(params ?? {}),
+    }),
 
   getBranchDependencies: (id: number) =>
     client.get<BranchDependencies>(`/platform/branches/${id}/dependencies`).then((r) => r.data),
@@ -471,9 +458,7 @@ export const platformApi = {
 
   // Users
   getUsers: (params?: { organization_id?: number; branch_id?: number; include_inactive?: boolean }): Promise<PlatformUser[]> =>
-    client.get<PlatformUser[]>('/platform/users', { params }).then((r) =>
-      (Array.isArray(r.data) ? r.data : (r.data as any)?.items ?? []) as PlatformUser[]
-    ),
+    traerTodo<PlatformUser>('/platform/users', params ?? {}),
 
   createUser: (data: Partial<PlatformUser> & { password: string }) =>
     client.post<PlatformUser>('/platform/users', data).then((r) => r.data),
@@ -493,6 +478,16 @@ export const platformApi = {
       quotes_created: number
       expenses_created: number
     }>(`/platform/users/${id}/dependencies`).then((r) => r.data),
+
+  /** Cierra todas las sesiones abiertas del usuario (SUPERADMIN). */
+  revokeUserSessions: (id: number) =>
+    client.post<{ id: number; message: string }>(`/platform/users/${id}/revoke-sessions`, {})
+      .then((r) => r.data),
+
+  /** Quita la verificación en dos pasos a quien perdió su teléfono (SUPERADMIN). */
+  resetUser2fa: (id: number) =>
+    client.post<{ id: number; message: string }>(`/platform/users/${id}/reset-2fa`, {})
+      .then((r) => r.data),
 
   resetUserPassword: (id: number) =>
     client.post<{ id: number; email: string | null; temp_password: string }>(
@@ -616,14 +611,6 @@ export const platformApi = {
     if (series && series.length) params.series = series.join(',')
     const { data } = await client.get(`/platform/stats/trends-multi`, { params })
     return data
-  },
-  tenantSizeDistribution: async (): Promise<TenantSizeBucket[]> => {
-    const { data } = await client.get(`/platform/stats/tenant-size-distribution`)
-    return Array.isArray(data) ? data : (data?.items ?? [])
-  },
-  branchDistribution: async (): Promise<BranchBucket[]> => {
-    const { data } = await client.get(`/platform/stats/branch-distribution`)
-    return Array.isArray(data) ? data : (data?.items ?? [])
   },
   topBranches: async (limit = 10): Promise<TopBranchRow[]> => {
     const { data } = await client.get(`/platform/stats/top-branches`, { params: { limit } })
@@ -1023,19 +1010,6 @@ export interface TrendsMultiResponse {
   points: TrendsMultiPoint[]
 }
 
-export interface TenantSizeBucket {
-  bucket: 'S' | 'M' | 'L'
-  label: string
-  count: number
-  revenue_total: number
-}
-
-export interface BranchBucket {
-  bucket: string
-  label: string
-  count: number
-}
-
 export interface TopBranchRow {
   branch_id: number
   branch_name: string
@@ -1174,7 +1148,7 @@ async function downloadCsv(url: string, params: any, baseName: string): Promise<
   const a = document.createElement('a')
   const objectUrl = URL.createObjectURL(blob)
   a.href = objectUrl
-  a.download = `report_${baseName}_${new Date().toISOString().split('T')[0]}.csv`
+  a.download = `report_${baseName}_${todayStr()}.csv`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)

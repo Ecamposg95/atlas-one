@@ -1634,16 +1634,17 @@ def update_parked_ticket(
     (típicamente `items`, que el cliente manda ya mergeado = existentes + nuevos).
     Se hace un shallow-merge de nivel superior para NO perder llaves hermanas que
     el POS guarda junto a `items` (p.ej. `requires_invoice`, `global_discount`).
-    Asume un solo escritor por cuenta; si dos clientes editan la misma cuenta en
-    paralelo, gana el último PATCH (los `items` no fusionados del otro se pierden)."""
-    if not payload.cart_json:
-        raise HTTPException(status_code=422, detail="cart_json no puede estar vacío.")
+    Con `cart_json.items` gana el último PATCH. La comanda manda en cambio
+    `append_items`: se agregan con la fila bloqueada (`with_for_update`), así
+    dos meseros sobre la misma mesa no se borran platillos."""
+    if not payload.cart_json and not payload.append_items:
+        raise HTTPException(status_code=422, detail="Manda cart_json o append_items.")
     pt = db.query(ParkedTicket).filter(
         ParkedTicket.id == parked_id,
         ParkedTicket.organization_id == org_id,
         ParkedTicket.branch_id == current_user.branch_id,
         ParkedTicket.deleted_at == None,
-    ).first()
+    ).with_for_update().populate_existing().first()
     if not pt:
         raise HTTPException(status_code=404, detail="Ticket pausado no encontrado.")
     pt_status = getattr(pt, 'status', None) or 'ACTIVE'
@@ -1655,7 +1656,12 @@ def update_parked_ticket(
     # Shallow-merge: conserva llaves top-level existentes (requires_invoice,
     # global_discount…) y sobrescribe solo las que el payload trae.
     base = dict(pt.cart_json) if isinstance(pt.cart_json, dict) else {}
-    base.update(payload.cart_json)
+    base.update(payload.cart_json or {})
+    if payload.append_items:
+        # Con la fila bloqueada: lo que otro mesero agregó entre que esta
+        # pantalla leyó la cuenta y ahora se conserva.
+        actuales = base.get("items") if isinstance(base.get("items"), list) else []
+        base["items"] = list(actuales) + list(payload.append_items)
     pt.cart_json = base
     if payload.notes is not None:
         pt.notes = payload.notes

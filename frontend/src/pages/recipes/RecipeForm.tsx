@@ -22,6 +22,12 @@ interface IngredientRow {
 
 const emptyRow = (): IngredientRow => ({ ingredient_variant_id: '', qty: '1', unit: '', waste_pct: '0' })
 
+/** '0,25' y '0.25' valen lo mismo; vacío o basura es NaN. */
+function cantidad(v: unknown): number {
+  const t = String(v ?? '').trim().replace(',', '.')
+  return t === '' ? NaN : Number(t)
+}
+
 export function RecipeForm() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -99,15 +105,22 @@ export function RecipeForm() {
       .filter((r) => r.ingredient_variant_id)
       .map((r) => ({
         ingredient_variant_id: r.ingredient_variant_id,
-        qty: Number(r.qty) || 0,
+        qty: cantidad(r.qty),
         unit: r.unit || null,
-        waste_pct: Number(r.waste_pct) || 0,
+        waste_pct: cantidad(r.waste_pct) || 0,
       })),
   })
 
   const handleSave = async () => {
     if (!variantId || !name.trim()) {
       toast.warning('Selecciona el platillo y dale un nombre a la receta')
+      return
+    }
+    // Una cantidad vacía o con coma ya no se guarda en silencio como 0
+    // (cada venta descontaba 0 del insumo).
+    const malos = rows.filter((r) => r.ingredient_variant_id && !(cantidad(r.qty) > 0))
+    if (malos.length) {
+      toast.warning(`Revisa la cantidad de ${malos.length === 1 ? 'un insumo' : `${malos.length} insumos`}: debe ser mayor que 0`)
       return
     }
     setSaving(true)

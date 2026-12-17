@@ -81,8 +81,8 @@ function SummaryCard({ summary }: { summary: CashSessionSummary }) {
 function TimelineRow({ ev }: { ev: CashAuditEvent }) {
   const meta = EVENT_LABELS[ev.event_type] ?? { label: ev.event_type, icon: 'fa-circle', color: 'var(--p-muted)' }
   return (
-    <div style={{
-      display: 'grid', gridTemplateColumns: '160px 32px 1fr 130px 100px',
+    <div className="p-fila-evento" style={{
+      display: 'grid',
       alignItems: 'center', gap: 12, padding: '10px 12px',
       borderBottom: '1px solid var(--p-border)', fontSize: 12,
     }}>
@@ -183,7 +183,7 @@ export function PlatformCashAudit() {
         <>
           <div className="card" style={{ marginBottom: 16 }}>
             <div className="head"><div className="title">SESIÓN #{audit.session_id}</div></div>
-            <div className="body" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+            <div className="body p-rejilla-kpi">
               <div><div style={{ fontSize: 11, color: 'var(--p-muted)', textTransform: 'uppercase' }}>Cajero</div><div style={{ fontWeight: 600 }}>{summary.session.user_name}</div></div>
               <div><div style={{ fontSize: 11, color: 'var(--p-muted)', textTransform: 'uppercase' }}>Sucursal</div><div style={{ fontWeight: 600 }}>{summary.session.branch_name}</div></div>
               <div><div style={{ fontSize: 11, color: 'var(--p-muted)', textTransform: 'uppercase' }}>Apertura</div><div style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>{fmtTs(summary.session.opened_at)}</div></div>
@@ -191,7 +191,7 @@ export function PlatformCashAudit() {
             </div>
           </div>
 
-          <section className="row-split" style={{ gridTemplateColumns: '1fr 2fr', marginBottom: 16 }}>
+          <section className="row-split p-uno-dos" style={{ marginBottom: 16 }}>
             <SummaryCard summary={summary} />
             <div className="card">
               <div className="head"><div className="title">TIMELINE ({audit.events.length} eventos)</div></div>

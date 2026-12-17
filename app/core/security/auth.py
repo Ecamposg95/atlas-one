@@ -52,6 +52,20 @@ async def get_current_user(
         raise credentials_exception
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Usuario inactivo")
+    # Un token de un solo uso (segundo paso del login) no abre sesión.
+    if payload.get("uso"):
+        raise credentials_exception
+    # Sesión cerrada desde que se emitió el token (ver app/core/security/sesiones.py).
+    try:
+        tv = int(payload.get("tv") or 0)
+    except (TypeError, ValueError):
+        raise credentials_exception
+    if tv != int(user.token_version or 0):
+        raise HTTPException(
+            status_code=401,
+            detail="Tu sesión se cerró. Vuelve a iniciar sesión.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     # Roles confinados (bodeguero): fuera de su lista de rutas, 403.
     exigir_ruta_permitida(user.role, request.method, request.url.path)

@@ -30,7 +30,7 @@ from typing import List, Optional
 from app.core.database import get_db
 from app.core.permissions import require_module
 from app.core.tenant_context import get_current_active_organization
-from app.models import Product, ProductBranchStatus, ProductVariant, StockOnHand, User
+from app.models import Branch, Product, ProductBranchStatus, ProductVariant, StockOnHand, User
 from app.core.security import get_current_user
 from app.crud.products import (
     query_visible_products,
@@ -262,6 +262,7 @@ def sugerir_sku(
 @router.get("/{product_id}", response_model=ProductRead)
 def read_product(
     product_id: str,
+    branch_id: Optional[int] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     org_id: int = Depends(get_current_active_organization),
@@ -301,7 +302,18 @@ def read_product(
     if not product:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
 
-    p_read = _compute_product_read(product, db, current_user)
+    # Stock de la sucursal elegida: mismo patrón que /pos/search. Solo los
+    # admins pueden pedir otra (y solo de su organización). Sin esto un admin de
+    # HQ (branch_id NULL) veía stock 0 y el scanner convertía cada conteo de
+    # anaquel en una entrada por el total (auditoría 2026-12-15).
+    # None = comportamiento de siempre (su sucursal, y la ficha del admin
+    # enseña el precio base, no el de la sucursal).
+    target_branch_id = None
+    if branch_id and _is_admin(current_user):
+        if db.query(Branch.id).filter(Branch.id == branch_id, Branch.organization_id == org_id).first() is None:
+            raise HTTPException(status_code=404, detail="Sucursal no encontrada")
+        target_branch_id = branch_id
+    p_read = _compute_product_read(product, db, current_user, target_branch_id=target_branch_id)
 
     # [A1-07] Leak de branch_statuses: no-admins solo ven su branch.
     if not _is_admin(current_user) and current_user.branch_id is not None:

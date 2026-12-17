@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { usePeticionVigente } from '../../hooks/usePeticionVigente'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { platformApi, PlatformOrg, OrgDependencies, IndustryPreset, nombrePlan } from '../../api/platform'
 import { toast } from '../../store/toastStore'
@@ -259,15 +260,17 @@ export function PlatformOrganizations() {
   const [delDeps, setDelDeps] = useState<OrgDependencies | null>(null)
   const [deleting, setDeleting] = useState(false)
 
+  const nuevoTurno = usePeticionVigente()
   const load = async () => {
+    const vigente = nuevoTurno()
     setLoading(true)
     try {
       const data = await platformApi.getOrgs({ include_archived: showArchived })
-      setOrgs(data)
+      if (vigente()) setOrgs(data)
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'No se pudieron cargar las organizaciones')
+      if (vigente()) toast.error(err?.response?.data?.detail || 'No se pudieron cargar las organizaciones')
     } finally {
-      setLoading(false)
+      if (vigente()) setLoading(false)
     }
   }
 

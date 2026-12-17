@@ -618,7 +618,7 @@ export function PlatformFlags() {
           </div>
         </div>
 
-        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+        <section className="p-rejilla-kpi">
           <KPICardV2 label="Flags activos"  value={counts.active}         icon="fa-toggle-on" />
           <KPICardV2 label="Con overrides"  value={counts.withOverrides}  icon="fa-sliders" />
           <KPICardV2 label="Killed"         value={counts.killed}         icon="fa-ban" />

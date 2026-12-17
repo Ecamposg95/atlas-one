@@ -104,7 +104,7 @@ export function HRMe() {
         {employee?.hire_date && (
           <p className="text-slate-500 text-xs mt-3">
             <i className="fa-solid fa-calendar mr-1" />
-            Ingreso: {new Date(employee.hire_date).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' })}
+            Ingreso: {new Date(`${employee.hire_date.slice(0, 10)}T12:00:00`).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' })}
           </p>
         )}
       </DaxCard>

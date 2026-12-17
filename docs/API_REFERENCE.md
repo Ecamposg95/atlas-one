@@ -14,7 +14,11 @@ Catálogo de endpoints por dominio. Todos bajo `/api`. Swagger vivo en `/docs`. 
 ## Auth · `/api/auth`
 | Método | Ruta | Qué hace | Gating |
 |---|---|---|---|
-| POST | /login | Login PIN (OAuth2), emite JWT + cookie | público |
+| POST | /login | Login PIN (OAuth2), emite JWT + cookie. Con verificación en dos pasos activa responde `{requires_2fa, challenge}` sin sesión. 401 único "Usuario o contraseña incorrectos."; 429 + `Retry-After` tras demasiados fallos | público |
+| POST | /login/2fa | `{challenge, code}` → la sesión (mismo cuerpo que /login) | público (challenge de 5 min) |
+| GET | /2fa | `{activo, pendiente}` de la propia cuenta | autenticado |
+| POST | /2fa/iniciar · /2fa/activar · /2fa/desactivar | Alta (contraseña → secreto + `otpauth://`; código para confirmar) y baja (contraseña + código) | autenticado |
+| POST | /logout-all | Cierra todas las sesiones de la cuenta | autenticado |
 | POST | /context/switch | Reemite JWT con otra sucursal/contexto | [ADMIN/SUPERADMIN o org_role=ADMIN] |
 | POST | /logout | Borra cookies | público |
 
@@ -50,7 +54,7 @@ Catálogo de endpoints por dominio. Todos bajo `/api`. Swagger vivo en `/docs`. 
 | DELETE | /{id} | **cancel_sale** (revierte stock + deuda) |
 | POST | /{id}/refund | Stub (no-op) |
 | GET | /export/csv | **CAJERO → 403** («La exportación de ventas no está disponible para la cajera.»). Export CSV — columnas 2026-09-17 **«Comisión tarjeta»** y **«Total cobrado»** después de «Total» |
-| POST/GET/PATCH/DELETE | /parked[/{id}] | Tickets pausados / cuentas de mesa (park, resume, merge cart, soft-delete) |
+| POST/GET/PATCH/DELETE | /parked[/{id}] | Tickets pausados / cuentas de mesa (park, resume, merge cart, soft-delete). `PATCH` acepta `cart_json` (shallow-merge, gana el último) o `append_items` (renglones que se agregan a `items` con la fila bloqueada: lo usa la comanda para que dos meseros no se borren platillos, 2026-12-15) |
 
 **create_sale** (resumen): gate de caja abierta (branch users); resolución batch de variantes/stock/PBS; validación de stock + techo de descuento (50%); IVA; **propina** (`tip_amount` suma al total y se persiste para reporte por-mesero); validación de pagos + `change_given`; crédito a cliente (→PENDING); `server_user_id` copiado de la mesa; parked→CONVERTED; **`EventBus.enqueue(SalesDocumentCreated)` en la misma txn** + `drain_now`. Commit atómico. Ver [`ARCHITECTURE.md`](ARCHITECTURE.md) §3.
 
@@ -102,6 +106,8 @@ Catálogo de endpoints por dominio. Todos bajo `/api`. Swagger vivo en `/docs`. 
 CRUD productos + aprobar/rechazar/restore/duplicate/imagen; `search` (variants/pos search — ⚠️ inalcanzable, ver gotchas); `stats` (catalog-kpis, branch-kpis); `packaging`; `branch_status` (habilitación de catálogo por sucursal); `bulk` (batch-action); `import_export` (excel upload/export, ⚠️ no conoce `gender/model/material`); `reports` (hq-inventory); `audit` ({id}/audit-log); `barcodes` (2026-09-19). Todo tenant-scoped.
 
 **Roles de catálogo (2026-12-11, hueco 22):** el alta (`POST /`), la edición (`PUT /{id}`, duplicar, borrar, aprobar/rechazar/restaurar), las variantes y `PATCH /variants/{id}/branch-status` (precio y disponibilidad por sucursal) son de ADMINISTRADOR/DUEÑO/GERENTE/CAJERO (`PRODUCT_ADVANCED_ROLES`); VENDEDOR y SOPORTE_OPERATIVO → 403. El VENDEDOR sí sube fotos (`ROLES_FOTOS`).
+
+**Stock por sucursal en el detalle (2026-12-15):** `GET /{product_id}?branch_id=` devuelve `stock_total`/`stock_levels` de esa sucursal; solo lo respeta para admins (sucursal de otra organización → 404); cajero/gerente reciben siempre la suya. Lo usa el scanner de tienda: un admin de HQ (`branch_id` NULL) veía 0 y el conteo se volvía una entrada por el total. Mismo criterio que `/pos/search?exact=true&branch_id=`.
 
 **Variantes color/talla (módulo `variants`, 2026-09-17):**
 
@@ -406,12 +412,11 @@ CRUD `/stations`, `/routes` (dept→estación) · `POST /tickets` (fire) · `GET
 ---
 
 ## Platform (SaaS) · `/api/platform/*` — lectura `[SUPERADMIN o SUPPORT]`, escritura `[SUPERADMIN]`
-16 sub-routers (`app/routers/platform/`), montados con `require_platform_admin` + `support_solo_lectura` a nivel router (`app/modules/platform/dependencies.py`). Desde 2026-12-11 (hueco 10 de `RBAC.md` §5) **SUPPORT es de solo lectura**: cualquier POST/PUT/PATCH/DELETE del paquete le responde 403, salvo `POST /impersonate` y `/impersonate/exit` (auditados). `set-support-context`/`clear-support-context` (`app/main.py`) siguen abiertos a SUPPORT. Además, crear/editar/archivar/desarchivar/suspender/activar organización, `industry`, `apply-preset`, `reset-preset`, `modules/{key}` y `GET /audit/logs` llevan `require_superadmin` en el handler. La suscripción (`app/modules/suscripciones/`) tiene su propio gating (abajo).
+15 sub-routers (`app/routers/platform/`), montados con `require_platform_admin` + `support_solo_lectura` a nivel router (`app/modules/platform/dependencies.py`). Desde 2026-12-11 (hueco 10 de `RBAC.md` §5) **SUPPORT es de solo lectura**: cualquier POST/PUT/PATCH/DELETE del paquete le responde 403, salvo `POST /impersonate` y `/impersonate/exit` (auditados). `set-support-context`/`clear-support-context` (`app/main.py`) siguen abiertos a SUPPORT. Además, crear/editar/archivar/desarchivar/suspender/activar organización, `industry`, `apply-preset`, `reset-preset`, `modules/{key}` y `GET /audit/logs` llevan `require_superadmin` en el handler. La suscripción (`app/modules/suscripciones/`) tiene su propio gating (abajo).
 
 | Sub-router | Prefijo | Qué gestiona |
 |---|---|---|
-| stats | /stats/* | KPIs cross-tenant (global, trends, top-tenants, cohort, heatmap…) — caché TTL |
-| control_tower | /control-tower/* | Dashboard tiempo-real (sales-now, active-sessions, deltas) |
+| stats | /stats/* | KPIs cross-tenant (kpis-extended, trends-multi, top-tenants, top-branches, branch-comparison, top-products, payment-methods, cohort-retention, activity-heatmap) — caché TTL. Toda venta sale de `app/services/metricas_plataforma.py` (regla de los reportes, día de México). `global`, `trends`, `industry-distribution`, `tenant-size-distribution`, `branch-distribution` y `control_tower` se retiraron 2026-12-15 (sin pantalla) |
 | organizations | /organizations | **CRUD de tenants** + plan (cambio vía selector); módulos/preset por org; `apply-preset`, `modules/{key}` toggle, `industry`, `bootstrap`, `reset-preset`, `{id}/plan-uso`, delete `?force=` (cascade ~30 tablas) `[SUPERADMIN]` |
 | suscripciones | /suscripciones, /organizations/{id}/suscripcion | Cobro de la mensualidad a cada tienda (suscripción, cargos, pagos manuales). Ver abajo |
 | plans | /plans | Catálogo de planes (FREE, START, PRO, BUSINESS, SCALE, ULTRA_PLUS); topes y módulos por plan |

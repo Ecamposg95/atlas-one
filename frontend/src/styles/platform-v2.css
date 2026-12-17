@@ -820,3 +820,24 @@
   .pv2 .page-head h1 { font-size: 22px; }
   .pv2 .grid-kpis-5, .pv2 .grid-kpis-4, .pv2 .grid-kpis-8 { grid-template-columns: repeat(2, 1fr); gap: 10px; }
 }
+
+/* Fase 5 de plataforma (2026-12-15): rejillas que se acomodan en teléfono.
+   Antes eran `gridTemplateColumns` fijos en línea (3-4 columnas a 390 px) y el
+   estilo en línea le ganaba a la regla de .row-split en móvil. */
+.p-rejilla-kpi {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.p-dividido {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) 1fr;
+}
+.pv2 .row-split.p-uno-dos { grid-template-columns: 1fr 2fr; }
+.p-fila-evento { grid-template-columns: 160px 32px 1fr 130px 100px; }
+@media (max-width: 767px) {
+  .p-dividido,
+  .pv2 .row-split.p-uno-dos { grid-template-columns: 1fr; }
+  .p-fila-evento { grid-template-columns: 32px 1fr auto; }
+  .p-fila-evento > :first-child { grid-column: 1 / -1; }
+}

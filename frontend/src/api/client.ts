@@ -39,7 +39,12 @@ client.interceptors.response.use(
     if (error.response?.status === 401) {
       if (!sessionExpiredShown) {
         sessionExpiredShown = true
-        toast.warning('Tu sesión expiró. Vuelve a iniciar sesión.')
+        // "Tu sesión se cerró…" (cambio de contraseña, cierre desde plataforma)
+        // dice más que "expiró"; cualquier otro 401 sigue con el aviso de siempre.
+        const motivo = error.response?.data?.detail
+        toast.warning(typeof motivo === 'string' && motivo.includes('sesión se cerró')
+          ? motivo
+          : 'Tu sesión expiró. Vuelve a iniciar sesión.')
       }
       setTimeout(() => {
         localStorage.removeItem('atlas_token')

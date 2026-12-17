@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { cashApi } from '../../../api/cash'
 import { formatCurrency } from '../../../utils/currency'
 
@@ -27,8 +27,12 @@ export function CashMovementModal({ type, onClose, onSuccess }: Props) {
   const conceptLen = concept.trim().length
   const isValid = amtNum > 0 && conceptLen >= MIN_REASON_LENGTH
 
+  // Enter dos veces (o sostenido) registraba la salida dos veces: el botón se
+  // deshabilita, pero el atajo de teclado no miraba `loading`.
+  const enviando = useRef(false)
   const submit = async () => {
-    if (!isValid) return
+    if (!isValid || enviando.current) return
+    enviando.current = true
     setLoading(true)
     setError(null)
     try {
@@ -45,6 +49,7 @@ export function CashMovementModal({ type, onClose, onSuccess }: Props) {
       const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail
       setError(detail ?? 'Error al registrar movimiento')
     } finally {
+      enviando.current = false
       setLoading(false)
     }
   }

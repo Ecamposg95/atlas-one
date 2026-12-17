@@ -435,7 +435,7 @@ export function PlatformAnnouncements() {
         </div>
 
         {/* KPIs */}
-        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+        <section className="p-rejilla-kpi">
           <KPICardV2 label="Publicados" value={counts.published} icon="fa-bullhorn" />
           <KPICardV2 label="Drafts" value={counts.draft} icon="fa-file-pen" />
           <KPICardV2 label="Expirados" value={counts.expired} icon="fa-hourglass-end" />

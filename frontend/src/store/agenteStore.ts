@@ -1,3 +1,4 @@
+import { alCerrarSesionDeTienda } from './sesionTienda'
 import { create } from 'zustand'
 
 /**
@@ -28,3 +29,6 @@ export const useAgenteStore = create<AgenteStore>((set) => ({
 }))
 
 export const abrirAgente = (borrador?: string): void => useAgenteStore.getState().abrir(borrador)
+
+// Sesión de otra cajera/tienda en esta pestaña: empieza limpio (ver sesionTienda.ts).
+alCerrarSesionDeTienda(() => useAgenteStore.getState().reset())

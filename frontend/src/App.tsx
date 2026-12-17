@@ -136,9 +136,8 @@ const PlatformAlerts       = lazy(() => import('./pages/platform/PlatformAlerts'
 const PlatformAnnouncements = lazy(() => import('./pages/platform/PlatformAnnouncements').then(m => ({ default: m.PlatformAnnouncements })))
 const PlatformFlags        = lazy(() => import('./pages/platform/PlatformFlags').then(m => ({ default: m.PlatformFlags })))
 const PlatformIncidents    = lazy(() => import('./pages/platform/PlatformIncidents').then(m => ({ default: m.PlatformIncidents })))
+const PlatformSeguridad    = lazy(() => import('./pages/platform/PlatformSeguridad').then(m => ({ default: m.PlatformSeguridad })))
 const PlatformApiKeys      = lazy(() => import('./pages/platform/PlatformApiKeys').then(m => ({ default: m.PlatformApiKeys })))
-const MobilePlatformMonitor = lazy(() => import('./pages/platform/MobilePlatformMonitor').then(m => ({ default: m.MobilePlatformMonitor })))
-const MobileOrgDetail       = lazy(() => import('./pages/platform/MobileOrgDetail').then(m => ({ default: m.MobileOrgDetail })))
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
@@ -154,18 +153,6 @@ function SuperAdminRoute({ children }: { children: React.ReactNode }) {
   if (!hydrated) return <div className="flex items-center justify-center h-screen bg-slate-950"><Spinner size="lg" /></div>
   if (!isAuthenticated) return <Navigate to="/login" replace />
   if (user?.platform_role !== 'SUPERADMIN') return <Navigate to="/hq/operations" replace />
-  return <>{children}</>
-}
-
-function PlatformRoute({ children }: { children: React.ReactNode }) {
-  const user = useAuthStore((s) => s.user)
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
-  const hydrated = useAuthStore((s) => s.hydrated)
-  if (!hydrated) return <div className="flex items-center justify-center h-screen bg-slate-950"><Spinner size="lg" /></div>
-  if (!isAuthenticated) return <Navigate to="/login" replace />
-  if (user?.platform_role !== 'SUPERADMIN' && user?.platform_role !== 'SUPPORT') {
-    return <Navigate to="/hq/operations" replace />
-  }
   return <>{children}</>
 }
 
@@ -457,25 +444,13 @@ export default function App() {
           <Route path="incidents"     element={<Suspense fallback={<PageLoader />}><PlatformIncidents /></Suspense>} />
           <Route path="api-keys"      element={<Suspense fallback={<PageLoader />}><PlatformApiKeys /></Suspense>} />
           <Route path="audit"         element={<Suspense fallback={<PageLoader />}><PlatformAuditLog /></Suspense>} />
+          <Route path="seguridad"     element={<Suspense fallback={<PageLoader />}><PlatformSeguridad /></Suspense>} />
         </Route>
 
-        {/* Mobile platform monitor — read-only KPIs for SUPERADMIN/SUPPORT */}
-        <Route
-          path="/mobile/platform"
-          element={
-            <PlatformRoute>
-              <Suspense fallback={<PageLoader />}><MobilePlatformMonitor /></Suspense>
-            </PlatformRoute>
-          }
-        />
-        <Route
-          path="/mobile/platform/org/:orgId"
-          element={
-            <PlatformRoute>
-              <Suspense fallback={<PageLoader />}><MobileOrgDetail /></Suspense>
-            </PlatformRoute>
-          }
-        />
+        {/* El monitor móvil de plataforma se retiró (fase 4, 2026-12-15): la
+            plataforma ya es responsiva. Los enlaces viejos llegan al tablero. */}
+        <Route path="/mobile/platform" element={<Navigate to="/platform/metrics" replace />} />
+        <Route path="/mobile/platform/org/:orgId" element={<Navigate to="/platform/metrics" replace />} />
       </Routes>
     </BrowserRouter>
     </ThemeProvider>
