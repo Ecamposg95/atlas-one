@@ -119,6 +119,8 @@ Sin acentos, mayúsculas, solo `[A-Z0-9-]`. Partes vacías se omiten. Ejemplo co
 "Louis Vuitton" / "Chamarra mezclilla" / — / "Beige" / "M" → **`LV-CHAM-MEZ-BEI-M`**.
 Colisiones reales en Eleven (marcas que abrevian igual, p. ej. Balmain/Balenciaga → `BAL`)
 se resuelven a mano numerando el SKU — el sugeridor no las evita.
+Tampoco evita que dos modelos numéricos del proveedor abrevien igual (`93336A` y `93335A` →
+`933`): en ese caso el SKU lleva el número de modelo completo (`GUC-PLAY-93336A-2XL`).
 
 ### 2.4 Códigos de barras internos (EAN-13)
 
@@ -356,6 +358,10 @@ Resumen de lo más relevante para quien construya el siguiente preset:
   existe — solo se muestra el equivalente.
 - **Escalones de precio son solo de la variante principal** — las tallas hermanas
   venden siempre al precio base, no heredan el escalón por volumen.
+- **El precio por sucursal tampoco lo heredan las tallas hermanas** (visto 2026-12-15):
+  `crear_variantes` copia el estado por sucursal de la principal sin su `price_override`,
+  así que una talla agregada después cobra el precio base en la tienda que tenía precio
+  propio. Hay que volver a fijarlo; ver `docs/playbooks/altas-de-clientes.md §5.2`.
 - **Responsivo en teléfono real sin verificar del todo** — cobro con teclado abierto
   en iOS, laptops táctiles ≥768px siguen dependiendo de hover para editar. Ver
   `docs/superpowers/plans/2026-09-21-responsivo.md` y la nota "pendiente de
@@ -366,3 +372,60 @@ Resumen de lo más relevante para quien construya el siguiente preset:
   `product_variants.barcode` no tiene UNIQUE a nivel de base (solo aplicativo, §2.4) y
   que existen **tres mecanismos de migración** distintos en el repo — ver
   `CLAUDE.md §6`.
+
+---
+
+## 9. Eleven Fashion: bodega y precio por plaza (2026-12-15 → 2026-12-17)
+
+Estado operativo de la organización 17, para quien retome la carga.
+
+**Sucursales.** Nueve tiendas que venden, «Bodega General» (36, matriz, no vende) y, desde el
+2026-12-15, **«Bodega Caridad Ropa» (56)**: tipo bodega, sin dirección, heredó el catálogo
+completo en existencia 0 y todavía no tiene usuarios asignados.
+
+**Dos precios.** El precio base es el de boutique (Roma). El «precio Tepito» es el
+`price_override` de la sucursal. Hoy **solo «Local Caridad Luis» (42)** lo tiene cargado
+(2,661 variantes, en promedio 58% del precio de boutique; shorts y pantalones van al 60%
+redondeado a centenas). Los otros seis locales y puestos de Tepito cobran el precio de
+boutique: está pendiente decidir si se les copia.
+
+**Mercancía dada de alta para la bodega.** Todo en existencia 0, habilitado en 56, 42 y 20
+(Roma entró porque el alta se hizo a nombre del admin `eleven`, que pertenece a esa sucursal),
+con código de barras interno. Los precios se tomaron de la misma marca y prenda en la
+boutique, salvo el del short 86108, que lo dio el dueño.
+
+| Producto (modelo) | Variantes | Boutique | Caridad Luis | Costo |
+|---|---|---|---|---|
+| Short Prada `86108` | Azul rey y Verde × S, M, L, XL | 1,600 | 1,000 | 800 |
+| Pantalón Prada `BB838` | Azul marino × 48, 50, 54 · Verde × 48, 50, 52, 54 | 3,000 | 1,800 | 1,500 |
+| Short Prada `D-314` | Verde estampado × 46, 48, 50 · Azul estampado × 46, 50, 52 | 1,600 | 1,000 | 800 |
+| Playera Gucci `93336A` | 2XL, 3XL (sin color) | 1,500 | 800 | 750 |
+| Playera Gucci `93335A` | 2XL, 3XL (sin color) | 1,500 | 800 | 750 |
+| Playera Gucci `9026` | 2XL (sin color) | 1,500 | 800 | 750 |
+| Playera Gucci `Acne Studios 3417` | Negro S, Blanco S | 1,500 | 800 | 750 |
+| Playera Gucci `Familia 9039040` | Rojo × Ch, M, G, XL · Blanco M | 1,500 | 800 | 750 |
+
+SKU con la convención de §2.3 (`PRA-SHOR-861-AZU-S`, `PRA-PANT-BB8-VER-52`,
+`GUC-PLAY-93336A-2XL`, `GUC-PLAY-9039040-ROJ-CH`…); códigos internos `2017000034506` a
+`2017000034827`.
+
+**Pendiente con el dueño:** existencias por talla y color; confirmar los precios tomados de
+la boutique (el short Prada que ya tenía la tienda está a 2,000, no a 1,600); color de las
+Gucci 93336A/93335A/9026; si el «S» del short 86108 debe decir «Ch» como el resto del
+catálogo; si el pantalón azul marino lleva 52; y si el precio Tepito va a los demás locales.
+
+**Cómo se cargó.** No por API como pide §7, sino llamando dentro de `atlas-one-prod` a los
+mismos servicios que usa la pantalla (`create_branch`, `crear_producto`, `crear_variantes`,
+`fijar_precio_de_sucursal`) a nombre del admin de la tienda. Corren las validaciones del
+alta (SKU único, código interno, estado por sucursal), pero no las del router (rol,
+bitácora de plataforma). Úsalo solo para altas chicas pedidas por el dueño y verificando
+cada una; para cargas grandes sigue valiendo §7.
+
+**Carga de Roma (2026-12-17 → 2026-12-20).** Con el mismo método entraron a Eleven Boutique
+Roma (solo esa sucursal, sin precio Tepito, 1 pieza cada una) 10 variantes de 6 productos:
+maleta de cabina Rimowa Original Aluminium (café, negro, plata y Cabina S en café y negro),
+mochila Rimowa Never Still Flap Large, tres bolsas Chanel (Accordion Flap CC Suede, Flap 27C
+AS6690 y Flap Preppy Coco) y mochila Louis Vuitton Discovery Cargo. Se creó el departamento
+«Maletas». Solo el precio de las Cabina S lo dio el dueño; los demás se tomaron de productos
+parecidos del catálogo y están por confirmar. Queda por revisar si el producto viejo
+«MALETA RIMOWA» (`MAL-RIMOWA`) es un duplicado.
