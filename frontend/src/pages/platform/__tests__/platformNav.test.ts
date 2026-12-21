@@ -24,9 +24,9 @@ describe('splitMobileNav (spec §3.2, barra inferior ≤480 px)', () => {
     expect(primary.map((i) => i.to)).toEqual(['/platform/metrics'])
   })
 
-  it('Dashboard, Reportes, Alerts y Cash Audit son las primarias', () => {
+  it('Dashboard, Organizaciones, Suscripciones y Usuarios son las primarias', () => {
     expect(MOBILE_PRIMARY_PATHS).toEqual([
-      '/platform/metrics', '/platform/reportes', '/platform/alerts', '/platform/cash-audit',
+      '/platform/metrics', '/platform/organizations', '/platform/suscripciones', '/platform/users',
     ])
   })
 })

@@ -45,6 +45,25 @@ describe('cardColumns', () => {
   })
 })
 
+describe('cardColumns con columnas fijadas (enTarjeta)', () => {
+  const fija = (key: string) => ({ ...col(key), enTarjeta: true })
+
+  it('una columna fijada entra aunque venga después de la cuarta y desplaza a la última libre', () => {
+    const { secondary } = cardColumns([col('nombre'), col('email'), col('org'), col('rol'), col('sesion'), fija('estado'), col('actions')])
+    expect(secondary.map((c) => c.key)).toEqual(['email', 'org', 'estado'])
+  })
+
+  it('conserva el orden de la tabla aunque la fijada vaya en medio', () => {
+    const { secondary } = cardColumns([col('a'), col('b'), fija('c'), col('d'), col('e')])
+    expect(secondary.map((c) => c.key)).toEqual(['b', 'c', 'd'])
+  })
+
+  it('si las fijadas pasan del máximo entran todas y ninguna libre', () => {
+    const { secondary } = cardColumns([col('a'), col('b'), fija('c'), fija('d'), fija('e'), fija('f')])
+    expect(secondary.map((c) => c.key)).toEqual(['c', 'd', 'e', 'f'])
+  })
+})
+
 describe('cardKeyActivatesRow', () => {
   it('Enter y Espacio sobre la tarjeta misma activan la fila', () => {
     expect(cardKeyActivatesRow('Enter', true)).toBe(true)

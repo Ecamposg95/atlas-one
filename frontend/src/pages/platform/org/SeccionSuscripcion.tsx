@@ -9,6 +9,7 @@ import { useAuthStore } from '../../../store/authStore'
 import { toast } from '../../../store/toastStore'
 import { formatCurrency } from '../../../utils/currency'
 import { Modal } from '../../../components/ui/Modal'
+import { useMediaQuery } from '../../../hooks/useMediaQuery'
 
 /**
  * Sección "Suscripción" de la ficha de la organización (plataforma): lo que
@@ -22,6 +23,12 @@ const COLOR_ESTADO: Record<EstadoSuscripcion, string> = {
   vencida: 'var(--p-danger)',
   suspendida: 'var(--p-danger)',
   cortesia: 'var(--p-accent)',
+}
+
+function colorCargo(c: Cargo): string {
+  if (c.estado === 'pagado') return 'var(--p-success)'
+  if (c.estado === 'cancelado') return 'var(--p-muted)'
+  return c.vencido ? 'var(--p-danger)' : 'var(--p-warning)'
 }
 
 export function PildoraEstado({ estado }: { estado: EstadoSuscripcion }) {
@@ -102,6 +109,7 @@ export function SeccionSuscripcion({
   const [datos, setDatos] = useState<SuscripcionDetalle | null>(null)
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const esTelefono = useMediaQuery('(max-width: 639px)')
   const [form, setForm] = useState<Formulario | null>(null)
   const [pagoDe, setPagoDe] = useState<Cargo | null>(null)
   const [pago, setPago] = useState({ importe: '', metodo: 'transferencia' as MetodoPago, fecha_pago: '', referencia: '', notas: '' })
@@ -252,6 +260,37 @@ export function SeccionSuscripcion({
           <p style={{ ...titulo, marginTop: 16, marginBottom: 6 }}>Cargos</p>
           {datos.cargos.length === 0 ? (
             <p style={{ margin: 0, fontSize: 12, color: 'var(--p-muted)' }}>Sin cargos todavía.</p>
+          ) : esTelefono ? (
+            // En teléfono la tabla de 7 columnas dejaba «Registrar pago» fuera
+            // de pantalla: cada cargo es una tarjeta con sus botones a la vista.
+            <div style={{ display: 'grid', gap: 8 }}>
+              {datos.cargos.map((c) => (
+                <div key={c.id} data-testid={`cargo-${c.id}`} style={{ border: '1px solid var(--p-border)', borderRadius: 8, padding: '10px 12px', background: 'var(--p-surface-2)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
+                    <strong style={{ fontSize: 13, color: 'var(--p-text)' }}>{fechaCorta(c.periodo_desde)} – {fechaCorta(c.periodo_hasta)}</strong>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: colorCargo(c) }}>{c.vencido ? 'Vencido' : ETIQUETA_CARGO[c.estado]}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12, color: 'var(--p-muted)', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
+                    <span>Vence {fechaCorta(c.vence_el)}</span>
+                    <span>Saldo <strong style={{ color: 'var(--p-text)' }}>{formatCurrency(num(c.saldo))}</strong> de {formatCurrency(num(c.importe))}</span>
+                  </div>
+                  {c.motivo_cancelacion && <div style={{ fontSize: 11, color: 'var(--p-muted)', marginTop: 4 }}>{c.motivo_cancelacion}</div>}
+                  {c.pagos.map((p) => (
+                    <div key={p.id} style={{ fontSize: 12, color: 'var(--p-text)', marginTop: 4 }}>
+                      {fechaCorta(p.fecha_pago)} · {ETIQUETA_METODO[p.metodo] ?? p.metodo}{p.referencia ? ` · ${p.referencia}` : ''} · <strong>{formatCurrency(num(p.importe))}</strong>
+                    </div>
+                  ))}
+                  {puedeEscribir && c.estado === 'pendiente' && (
+                    <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                      <button type="button" style={{ ...botonPrincipal, flex: 1, minHeight: 40 }} disabled={ocupado} onClick={() => abrirPago(c)}>Registrar pago</button>
+                      {c.pagos.length === 0 && (
+                        <button type="button" style={{ ...boton, minHeight: 40 }} disabled={ocupado} onClick={() => { setCancelarDe(c); setMotivo('') }}>Cancelar</button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -267,7 +306,7 @@ export function SeccionSuscripcion({
                       <td style={{ ...celda, whiteSpace: 'nowrap', color: c.vencido ? 'var(--p-danger)' : 'var(--p-text)' }}>{fechaCorta(c.vence_el)}</td>
                       <td style={{ ...celda, fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(num(c.importe))}</td>
                       <td style={{ ...celda, fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(num(c.saldo))}</td>
-                      <td style={{ ...celda, color: c.estado === 'pagado' ? 'var(--p-success)' : c.estado === 'cancelado' ? 'var(--p-muted)' : c.vencido ? 'var(--p-danger)' : 'var(--p-warning)' }}>
+                      <td style={{ ...celda, color: colorCargo(c) }}>
                         {c.vencido ? 'Vencido' : ETIQUETA_CARGO[c.estado]}
                         {c.motivo_cancelacion && <div style={{ fontSize: 11, color: 'var(--p-muted)' }}>{c.motivo_cancelacion}</div>}
                       </td>
