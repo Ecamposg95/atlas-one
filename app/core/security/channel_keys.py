@@ -5,6 +5,9 @@ exige un scope, que el módulo ``tienda_en_linea`` esté encendido para la org
 de la llave y aplica un tope de 120 llamadas por minuto por llave.
 
 Una llave nunca vale en rutas de usuario (esas usan JWT) ni un JWT aquí.
+
+`require_api_key` es la misma validación sin la condición del módulo: la usa
+la API del agente (`/api/agente/v1`), que pide sus propios scopes.
 """
 from __future__ import annotations
 
@@ -22,6 +25,9 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 
 CHANNEL_SCOPES = ("catalog:read", "leads:write")
+# Scopes de la API del agente (app/modules/agente_api). Una llave del canal no los trae.
+AGENT_SCOPES = ("admin:read", "branches:write")
+ALL_SCOPES = CHANNEL_SCOPES + AGENT_SCOPES
 MODULO_CANAL = "tienda_en_linea"
 
 LIMITE_POR_MINUTO = 120
@@ -131,6 +137,15 @@ def _normalizar(dt: datetime) -> datetime:
 
 def require_channel_key(scope: str) -> Callable[..., ChannelContext]:
     """Dependencia FastAPI: valida llave, scope, módulo y rate limit."""
+    return _dependencia(scope, exigir_canal=True)
+
+
+def require_api_key(scope: str) -> Callable[..., ChannelContext]:
+    """Como `require_channel_key`, sin exigir el módulo `tienda_en_linea`."""
+    return _dependencia(scope, exigir_canal=False)
+
+
+def _dependencia(scope: str, *, exigir_canal: bool) -> Callable[..., ChannelContext]:
 
     def _dep(request: Request, db: Session = Depends(get_db)) -> ChannelContext:
         from app.models.platform import ApiKey
@@ -156,7 +171,7 @@ def require_channel_key(scope: str) -> Callable[..., ChannelContext]:
         if scope not in scopes:
             raise HTTPException(403, f"La llave no tiene el scope {scope}")
 
-        if not canal_activo(db, row.organization_id):
+        if exigir_canal and not canal_activo(db, row.organization_id):
             raise HTTPException(404, "Canal no disponible")
 
         espera = _consumir(row.id)

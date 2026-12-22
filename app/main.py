@@ -324,6 +324,9 @@ app.include_router(suscripciones_tienda_router, prefix="/api/suscripcion", tags=
 from app.modules.canal.router import router as canal_api_router
 app.include_router(canal_api_router,    prefix="/api/channel/v1",   tags=["Canal API v1"])
 app.include_router(canal_leads_router,  prefix="/api/channel/v1",   tags=["Canal tienda en línea"])
+# API del agente: administración por llave de servidor (scopes admin:read, branches:write)
+from app.modules.agente_api.router import router as agente_api_router
+app.include_router(agente_api_router,   prefix="/api/agente/v1",    tags=["API del agente v1"])
 app.include_router(canal_reporte_router, prefix="/api/reports",     tags=["Reportes"])
 # daxpos.router eliminado en Sprint 3 (tech-debt roadmap).
 # Sus 15 rutas SSR fueron desactivadas: las que coinciden con rutas React
