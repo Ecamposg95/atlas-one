@@ -32,7 +32,19 @@ export interface PendingSale {
   enqueued_at: number // epoch ms
   attempts: number
   last_error?: string
+  /**
+   * Cuándo el servidor la rechazó en definitiva (4xx que no se arregla solo).
+   * No se reenvía sola: espera a que una persona la reintente o la quite.
+   */
+  rejected_at?: number
 }
+
+/**
+ * 4xx que se arreglan sin tocar la venta: sesión vencida (401), petición
+ * lenta (408), turno sin abrir (409), registro bloqueado (423) o demasiadas
+ * peticiones (425, 429). La venta sigue en la cola y se reenvía sola.
+ */
+const REINTENTABLES = new Set([401, 408, 409, 423, 425, 429])
 
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -131,60 +143,70 @@ export function isNetworkError(err: any): boolean {
 
 export interface FlushResult {
   sent: number
-  dropped: number // 4xx (inválidas o duplicadas) — se quitan y se loggea
-  kept: number // siguen pendientes (sin red aún o muy recientes)
+  rejected: number // el servidor las rechazó: se conservan, pero ya no se reenvían solas
+  kept: number // siguen pendientes (sin red, sesión vencida o muy recientes)
   /**
-   * Un aviso por cada venta descartada, con monto y motivo. El contador no
-   * basta: ese cobro YA ocurrió en el mundo real y no va a quedar registrado
-   * en ningún lado, así que la cajera tiene que enterarse de cuál fue y por
-   * qué (ver `droppedSaleMessage`).
+   * Un aviso por cada venta rechazada en esta pasada, con monto y motivo. El
+   * contador no basta: ese cobro YA ocurrió en el mundo real, así que la
+   * cajera tiene que enterarse de cuál fue y por qué (ver `rejectedSaleMessage`).
    */
-  droppedMessages: string[]
+  rejectedMessages: string[]
 }
 
 /** Lo que el cliente pagó según el payload encolado. 0 si no se puede leer. */
-function paidAmountOf(payload: unknown): number {
+export function paidAmountOf(payload: unknown): number {
   const pagos = (payload as { payments?: unknown })?.payments
   if (!Array.isArray(pagos)) return 0
   const suma = pagos.reduce((s: number, p: any) => s + (Number(p?.amount) || 0), 0)
   return Number.isFinite(suma) ? suma : 0
 }
 
+/** Motivo legible de un rechazo del servidor. */
+function motivoDe(err: any): string {
+  const status = err?.response?.status
+  return errorDetailText(
+    err?.response?.data?.detail,
+    status ? `el servidor la rechazó (HTTP ${status})` : 'el servidor la rechazó',
+  )
+}
+
 /**
- * Aviso para una venta encolada que el backend rechazó con 4xx.
+ * Aviso para una venta encolada que el backend rechazó con un 4xx definitivo.
  *
- * Se descarta a propósito (reintentarla daría el mismo 4xx para siempre), pero
- * el cobro ya ocurrió: el cliente pagó y se llevó la mercancía. Un
- * `console.warn` deja ese descuadre invisible, así que el texto lleva el monto
- * y el motivo para que la cajera lo capture a mano o llame al gerente.
+ * No se reenvía sola (daría el mismo 4xx para siempre), pero el cobro ya
+ * ocurrió: el cliente pagó y se llevó la mercancía. Por eso se conserva en la
+ * lista de pendientes y el texto lleva el monto y el motivo.
  *
  * El caso real que lo dispara: el administrador cambia el porcentaje de
  * comisión mientras el POS está sin red; al reconectar, la venta con tarjeta
  * encolada trae el importe viejo y el backend la rechaza con 422.
  */
-export function droppedSaleMessage(entry: PendingSale, err: any): string {
-  const monto = formatCurrency(paidAmountOf(entry?.payload))
-  const status = err?.response?.status
-  const motivo = errorDetailText(
-    err?.response?.data?.detail,
-    status ? `el servidor la rechazó (HTTP ${status})` : 'el servidor la rechazó',
-  )
-  return `No se pudo registrar la venta de ${monto}: ${motivo}`
+export function rejectedSaleMessage(entry: PendingSale, err: any): string {
+  return `No se pudo registrar la venta de ${formatCurrency(paidAmountOf(entry?.payload))}: ${motivoDe(err)}. Quedó guardada en ventas pendientes`
+}
+
+/** Vuelve a poner en la cola una venta rechazada, para el siguiente envío. */
+export async function retryRejected(entry: PendingSale): Promise<void> {
+  await updatePending({ ...entry, rejected_at: undefined })
 }
 
 /**
  * Recorre la cola y reintenta cada venta vía `poster`.
+ *
+ * Solo una venta CONFIRMADA por el servidor sale de la cola. Cualquier otra
+ * respuesta la conserva: es dinero que ya se cobró.
  * - 200 OK → remove
- * - 4xx   → remove + console.warn (likely duplicate/invalid)
- * - 403 de tienda suspendida → keep (sube al reactivarla)
- * - 5xx   → keep (backend problem, retry later)
- * - network error → keep (still offline)
+ * - 401 → keep y se corta la pasada (las demás darían lo mismo hasta volver a entrar)
+ * - 403 de tienda suspendida → igual que el 401: se corta y sube sola al reactivarla
+ * - 408, 409, 423, 425, 429 → keep (se arregla sin tocar la venta)
+ * - otro 4xx → se marca `rejected_at` y espera a una persona
+ * - 5xx / error de red → keep
  * - edad < REPLAY_MIN_AGE_MS → skip (kept)
  */
 export async function flushPending(
   poster: (payload: unknown) => Promise<unknown>,
 ): Promise<FlushResult> {
-  const result: FlushResult = { sent: 0, dropped: 0, kept: 0, droppedMessages: [] }
+  const result: FlushResult = { sent: 0, rejected: 0, kept: 0, rejectedMessages: [] }
   let pending: PendingSale[]
   try {
     pending = await listPending()
@@ -194,7 +216,9 @@ export async function flushPending(
   }
 
   const now = Date.now()
-  for (const entry of pending) {
+  for (const [i, entry] of pending.entries()) {
+    // Ya rechazada: la decide una persona desde la lista de pendientes.
+    if (entry.rejected_at) continue
     // Defensive: si la venta fue encolada hace <2min, deja que el POST online
     // que acaba de disparar el usuario (si lo hubo) termine primero.
     if (now - entry.enqueued_at < REPLAY_MIN_AGE_MS) {
@@ -203,50 +227,34 @@ export async function flushPending(
     }
     try {
       await poster(entry.payload)
-      await removePending(entry.id)
-      result.sent++
     } catch (err: any) {
-      if (isNetworkError(err)) {
-        // Sin conexión, no hay nada que hacer. Mantén para el próximo intento.
-        try {
-          await updatePending({
-            ...entry,
-            attempts: entry.attempts + 1,
-            last_error: 'network',
-          })
-        } catch {}
-        result.kept++
-      } else {
-        const status = err?.response?.status as number | undefined
-        if (esCuentaSuspendida(err)) {
-          // Tienda suspendida: la venta ya se cobró y NO se descarta; sube
-          // sola cuando la reactiven.
-          try {
-            await updatePending({ ...entry, attempts: entry.attempts + 1, last_error: 'cuenta suspendida' })
-          } catch {}
-          result.kept++
-        } else if (status && status >= 400 && status < 500) {
-          // 4xx: payload inválido o duplicado. No tiene sentido reintentar.
-          console.warn(
-            `[offlineQueue] dropping sale ${entry.id} (HTTP ${status}):`,
-            err?.response?.data,
-          )
-          await removePending(entry.id).catch(() => {})
-          result.dropped++
-          result.droppedMessages.push(droppedSaleMessage(entry, err))
-        } else {
-          // 5xx u otro: mantén para reintento posterior.
-          try {
-            await updatePending({
-              ...entry,
-              attempts: entry.attempts + 1,
-              last_error: status ? `HTTP ${status}` : 'unknown',
-            })
-          } catch {}
-          result.kept++
-        }
+      const status = err?.response?.status as number | undefined
+      const sinRed = isNetworkError(err)
+      const suspendida = esCuentaSuspendida(err)
+      const definitivo = !sinRed && !suspendida && !!status && status >= 400 && status < 500 && !REINTENTABLES.has(status)
+      // Si guardar la marca falla, la venta sigue en la cola tal como estaba.
+      await updatePending({
+        ...entry,
+        attempts: entry.attempts + 1,
+        last_error: sinRed ? 'Sin conexión' : motivoDe(err),
+        ...(definitivo ? { rejected_at: now } : {}),
+      }).catch(() => {})
+      if (definitivo) {
+        result.rejected++
+        result.rejectedMessages.push(rejectedSaleMessage(entry, err))
+        continue
       }
+      result.kept++
+      if (status === 401 || suspendida) {
+        result.kept += pending.slice(i + 1).filter((p) => !p.rejected_at).length
+        break
+      }
+      continue
     }
+    // Confirmada. Si borrarla falla, el siguiente reenvío trae el mismo
+    // `client_uuid` y el servidor devuelve la venta original.
+    await removePending(entry.id).catch(() => {})
+    result.sent++
   }
   return result
 }

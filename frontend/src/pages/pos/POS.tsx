@@ -41,10 +41,14 @@ import { errorDetailText } from '../../utils/errorDetail'
 import {
   enqueueSale,
   listPending,
+  paidAmountOf,
+  removePending,
+  retryRejected,
   flushPending,
   isNetworkError,
   type PendingSale,
 } from '../../utils/offlineQueue'
+import { confirm } from '../../components/ui/ConfirmDialog'
 import { LimiteDeError } from '../../components/ui/LimiteDeError'
 import { toast as toastGlobal } from '../../store/toastStore'
 
@@ -432,7 +436,7 @@ export function POS() {
       // El porcentaje de comisión primero: una venta con tarjeta encolada trae
       // el importe que el POS calculó ANTES de perder la red. Si el
       // administrador lo cambió mientras tanto, el backend la rechaza con 422
-      // y la cola la descarta. Refrescarlo no arregla el payload ya encolado,
+      // y se queda en pendientes como rechazada. Refrescarlo no arregla el payload ya encolado,
       // pero sí evita que las ventas SIGUIENTES caigan en lo mismo.
       //
       // Solo con red y solo si hay algo que mandar: este `runFlush` corre cada
@@ -444,10 +448,10 @@ export function POS() {
       const result = await flushPending((payload) =>
         salesApi.create(saneaCobro(payload as Parameters<typeof salesApi.create>[0],
                                    hayPropina, hayFactura)))
-      if (result.droppedMessages.length > 0) {
+      if (result.rejectedMessages.length > 0) {
         // Prioridad sobre el "enviadas": esto es dinero cobrado que no quedó
         // registrado, y el aviso se queda en pantalla hasta que lo cierren.
-        showToast(result.droppedMessages.join(' · '), 'error', true)
+        showToast(result.rejectedMessages.join(' · '), 'error', true)
       } else if (result.sent > 0) {
         showToast(`${result.sent} venta(s) offline enviada(s)`)
       }
@@ -456,6 +460,24 @@ export function POS() {
       console.warn('[POS] flushPending error:', e)
     }
   }, [refreshOfflineQueue, loadSurcharge, capsListas, hayPropina, hayFactura])
+
+  // Una venta rechazada no se reenvía sola: o se reintenta (ya se corrigió la
+  // causa) o se quita, y quitarla pide confirmar porque ese dinero ya se cobró.
+  const reintentarRechazada = async (p: PendingSale) => {
+    await retryRejected(p).catch(() => {})
+    await runFlush()
+  }
+  const quitarRechazada = async (p: PendingSale) => {
+    const ok = await confirm({
+      title: 'Quitar venta sin registrar',
+      message: `La venta de ${formatCurrency(paidAmountOf(p.payload))} no quedó registrada en Atlas ONE. Quítala solo si ya la capturaste de nuevo o devolviste el dinero.`,
+      confirmText: 'Quitar venta',
+      variant: 'danger',
+    })
+    if (!ok) return
+    await removePending(p.id).catch(() => showToast('No se pudo quitar la venta', 'error'))
+    await refreshOfflineQueue()
+  }
 
   useEffect(() => {
     // Initial flush + queue snapshot on mount
@@ -1108,12 +1130,23 @@ export function POS() {
                   {offlineQueue.map((p) => (
                     <li key={p.id} className="px-4 py-2.5 text-xs flex items-center justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <div className="font-mono truncate" style={{ color: 'var(--dax-text)' }}>{p.id}</div>
+                        <div className="font-semibold tabular-nums" style={{ color: 'var(--dax-text)' }}>{formatCurrency(paidAmountOf(p.payload))}</div>
                         <div className="text-slate-500">
                           {new Date(p.enqueued_at).toLocaleString('es-MX')}
                           {p.attempts > 0 && ` · ${p.attempts} intento(s)`}
                         </div>
+                        {p.last_error && (
+                          <div style={{ color: p.rejected_at ? 'var(--dax-danger)' : 'var(--dax-text-muted)' }}>
+                            {p.rejected_at ? 'Rechazada: ' : ''}{p.last_error}
+                          </div>
+                        )}
                       </div>
+                      {p.rejected_at && (
+                        <div className="flex flex-col gap-1.5 shrink-0">
+                          <button type="button" className="dax-btn-secondary text-xs" onClick={() => reintentarRechazada(p)}>Reintentar</button>
+                          <button type="button" className="dax-btn-danger text-xs" onClick={() => quitarRechazada(p)}>Quitar</button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
