@@ -16,6 +16,7 @@ import { SoloMovil } from './components/layout/SoloMovil'
 import { RedirigirConQuery, RedirigirASucursal } from './components/layout/RedirigirConQuery'
 
 import { LoginPage } from './pages/Login'
+import { CuentaSuspendida } from './pages/CuentaSuspendida'
 
 // Lazy imports — cada grupo de páginas se carga bajo demanda
 import { lazy, Suspense } from 'react'
@@ -246,6 +247,7 @@ export default function App() {
       <Routes>
         {/* Público */}
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/cuenta-suspendida" element={<CuentaSuspendida />} />
 
         {/* Dev-only — gated by Vite's import.meta.env.DEV (stripped in prod builds) */}
         {import.meta.env.DEV && (

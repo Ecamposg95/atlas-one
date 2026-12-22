@@ -108,6 +108,10 @@ async def startup_event():
     # sin BANXICO_TOKEN (ver el docstring del modulo).
     from app.core.exchange_rate_job import start_exchange_rate_job
     start_exchange_rate_job()
+    # Corte por adeudo: cargos del periodo y tiendas que pasaron la gracia.
+    # No-op en SQLite y con ATLAS_CORTE_JOB=off.
+    from app.core.corte_job import start_corte_job
+    start_corte_job()
 
 
 @app.on_event("shutdown")
@@ -116,6 +120,8 @@ async def shutdown_event():
     await stop_outbox_worker()
     from app.core.exchange_rate_job import stop_exchange_rate_job
     await stop_exchange_rate_job()
+    from app.core.corte_job import stop_corte_job
+    await stop_corte_job()
 
 
 # ── Middleware ────────────────────────────────────────────────────────────────
@@ -462,7 +468,10 @@ async def unauthorized_handler(request: Request, exc):
 async def forbidden_handler(request: Request, exc):
     detail = getattr(exc, "detail", "No autorizado")
     if request.url.path.startswith("/api/") or request.url.path.startswith("/platform/"):
-        return JSONResponse(status_code=403, content={"detail": detail})
+        # Las cabeceras viajan: `X-Atlas-Bloqueo` distingue la tienda
+        # suspendida de un 403 cualquiera (app/services/suspension.py).
+        return JSONResponse(status_code=403, content={"detail": detail},
+                            headers=getattr(exc, "headers", None))
     _REACT_INDEX = "frontend/dist/index.html"
     if _os.path.isfile(_REACT_INDEX):
         return FileResponse(_REACT_INDEX)

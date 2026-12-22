@@ -184,6 +184,19 @@ async def switch_context(
 
     return {"message": "Context switched successfully", "ctx_id": ctx_id, "ctx_type": ctx_type, "access_token": access_token}
 
+@router.get("/estado-cuenta")
+def estado_cuenta(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """¿Está suspendida la tienda de quien pregunta? Es la única ruta que una
+    tienda suspendida puede llamar: la pantalla «Cuenta suspendida» la usa
+    para pintar el motivo y para saber cuándo ya la reactivaron."""
+    from app.services.suspension import estado_de_cuenta
+    return estado_de_cuenta(db, current_user, request)
+
+
 @router.post("/logout")
 async def logout(response: Response):
     response.delete_cookie("access_token")

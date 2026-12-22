@@ -2,6 +2,7 @@ import axios from 'axios'
 import { getDeviceId, getDeviceFingerprint } from '../utils/device'
 import { leerAnchoPapelDispositivo } from '../utils/impresionAndroid'
 import { toast } from '../store/toastStore'
+import { esCuentaSuspendida, RUTA_CUENTA_SUSPENDIDA } from '../utils/cuentaSuspendida'
 
 const client = axios.create({
   baseURL: '/api',
@@ -46,6 +47,10 @@ client.interceptors.response.use(
         localStorage.removeItem('atlas_org_id')
         window.location.href = '/login'
       }, 1200)
+    }
+    // Tienda suspendida: toda la app se cambia por la pantalla que lo explica.
+    if (esCuentaSuspendida(error) && window.location.pathname !== RUTA_CUENTA_SUSPENDIDA) {
+      window.location.href = RUTA_CUENTA_SUSPENDIDA
     }
     return Promise.reject(error)
   }
