@@ -9,10 +9,12 @@ Plan: docs/superpowers/plans/2026-11-24-f3-cobro-de-suscripciones.md
 """
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -22,7 +24,7 @@ from app.crud.products import _is_admin
 from app.models.organization import Organization
 from app.models.users import User
 from app.modules.platform.dependencies import require_platform_admin, require_superadmin
-from app.modules.suscripciones import services
+from app.modules.suscripciones import corte, services
 from app.modules.suscripciones.models import (
     ESTADOS, ESTADOS_MANUALES, PENDIENTE, CargoSuscripcion, Suscripcion,
 )
@@ -68,6 +70,7 @@ def _suscripcion_read(sus: Suscripcion, cargos: List[CargoSuscripcion], *, inter
         precio_mxn=sus.precio_mxn, precio_lista_mxn=Decimal(plan.precio_mxn), periodicidad=sus.periodicidad,
         dia_corte=sus.dia_corte, fecha_inicio=sus.fecha_inicio, proxima_renovacion=sus.proxima_renovacion,
         estado=services.estado_de(sus, cargos), estado_manual=sus.estado in ESTADOS_MANUALES,
+        prorroga_hasta=getattr(sus, "prorroga_hasta", None),
         notas=sus.notas if interno else None,
         rfc=sus.rfc, razon_social=sus.razon_social, correo_facturacion=sus.correo_facturacion,
     )
@@ -195,6 +198,8 @@ def registrar_pago(
         )
     except services.ErrorSuscripcion as e:
         raise _http(e)
+    # Suspendida por adeudo y ya al corriente: vuelve a entrar sin esperar a nadie.
+    corte.reactivar_si_ya_pago(db, _org_o_404(db, cargo.organization_id), actor.id)
     db.commit()
     return _detalle(db, _org_o_404(db, cargo.organization_id))
 
@@ -210,11 +215,112 @@ def cancelar_cargo(
         services.cancelar_cargo(db, cargo, actor.id, (datos.motivo if datos else None))
     except services.ErrorSuscripcion as e:
         raise _http(e)
+    corte.reactivar_si_ya_pago(db, _org_o_404(db, cargo.organization_id), actor.id)
     db.commit()
     return _detalle(db, _org_o_404(db, cargo.organization_id))
 
 
+# ───────────── Corte por adeudo (plataforma) ─────────────
+
+def _corte_read(db: Session) -> dict:
+    filas = corte.tablero(db)
+    return {
+        "dias_de_gracia": corte.dias_de_gracia(),
+        "suspension_automatica": corte.suspension_automatica(),
+        "max_dias_prorroga": corte.MAX_DIAS_PRORROGA,
+        "resumen": corte.resumen(db, filas),
+        "por_vencer": [
+            {
+                "organization_id": f.organizacion.id, "organizacion": f.organizacion.name,
+                "vence_el": f.proximo_vencimiento, "importe": str(f.importe_proximo),
+            }
+            for f in corte.proximas_a_vencer(filas)
+        ],
+        "items": [
+            {
+                "organization_id": f.organizacion.id, "organizacion": f.organizacion.name,
+                "situacion": f.situacion, "dias_atraso": f.dias_atraso,
+                "vencido_desde": f.vencido_desde, "suspende_el": f.suspende_el,
+                "saldo_vencido": str(f.saldo_vencido),
+                "motivo_sugerido": corte.motivo_por_adeudo(f) if f.vencido_desde else None,
+                "suspension_origen": getattr(f.organizacion, "suspension_origen", None),
+                "prorroga_hasta": f.prorroga_hasta,
+            }
+            for f in filas if f.situacion in (*corte.CON_ADEUDO_ACTIVO, corte.SUSPENDIDA)
+        ],
+    }
+
+
+@plataforma_router.get("/suscripciones/corte")
+def tablero_de_corte(db: Session = Depends(get_db)):
+    """Quién está en gracia, quién ya procede suspender y quién está suspendida,
+    con la regla vigente (días de gracia y si la suspensión es automática)."""
+    return _corte_read(db)
+
+
+@plataforma_router.post("/suscripciones/corte/revisar")
+def revisar_corte(db: Session = Depends(get_db), actor: User = Depends(require_superadmin)):
+    """Corre ahora la revisión diaria: genera los cargos que tocan y, si la
+    suspensión automática está encendida, suspende a quien pasó la gracia."""
+    res = corte.revision_diaria(db, actor_id=actor.id)
+    db.commit()
+    return {
+        "cargos_generados": res.cargos_generados, "suspendidas": res.suspendidas,
+        "por_suspender": res.por_suspender, "en_gracia": res.en_gracia,
+        "en_prorroga": res.en_prorroga, "avisos": res.avisos,
+        **_corte_read(db),
+    }
+
+
+@plataforma_router.post("/organizations/{org_id}/suspender-por-adeudo")
+def suspender_por_adeudo(org_id: int, db: Session = Depends(get_db), actor: User = Depends(require_superadmin)):
+    """Un toque desde la lista «por suspender»: suspende con el mensaje de adeudo."""
+    org = _org_o_404(db, org_id)
+    fila = corte.fila_de(db, org)
+    if fila is None or fila.vencido_desde is None:
+        raise HTTPException(status_code=409, detail="Esta organización no tiene adeudo vencido.")
+    if fila.situacion in (corte.SUSPENDIDA, corte.EXENTA):
+        raise HTTPException(status_code=409, detail="La organización ya está suspendida, archivada o exenta de cobro.")
+    corte.suspender_por_adeudo(db, fila, actor.id, automatico=False)
+    db.commit()
+    return {"status": org.status, "suspension_motivo": org.suspension_motivo}
+
+
+class ProrrogaEntrada(BaseModel):
+    hasta: Optional[date] = None  # None la quita
+
+
+@plataforma_router.put("/organizations/{org_id}/suscripcion/prorroga")
+def dar_prorroga(
+    org_id: int, datos: ProrrogaEntrada, db: Session = Depends(get_db), actor: User = Depends(require_superadmin),
+):
+    """Le da a la tienda hasta una fecha para pagar (o quita la prórroga con
+    `hasta: null`). Mientras dure no procede suspenderla; si ya estaba
+    suspendida por adeudo, vuelve a entrar."""
+    org = _org_o_404(db, org_id)
+    try:
+        fila = corte.dar_prorroga(db, org, datos.hasta, actor.id)
+    except services.ErrorSuscripcion as e:
+        raise _http(e)
+    db.commit()
+    return {
+        "status": org.status, "situacion": fila.situacion,
+        "prorroga_hasta": fila.prorroga_hasta, "suspende_el": fila.suspende_el,
+    }
+
+
 # ───────────── Tienda (solo lectura) ─────────────
+
+@tienda_router.get("/aviso")
+def aviso_de_cobro(
+    db: Session = Depends(get_db),
+    org_id: int = Depends(get_current_active_organization),
+    current_user: User = Depends(get_current_user),
+):
+    """Aviso de cobro para la franja superior: por vencer (solo admin/dueño)
+    o vencida (todos, con la fecha en que se suspende)."""
+    return corte.aviso_para_tienda(db, _org_o_404(db, org_id), _is_admin(current_user))
+
 
 @tienda_router.get("/mia", response_model=MiSuscripcion)
 def mi_suscripcion(

@@ -15,6 +15,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { esCuentaSuspendida } from './cuentaSuspendida'
 import { formatCurrency } from './currency'
 import { errorDetailText } from './errorDetail'
 
@@ -196,6 +197,7 @@ export async function retryRejected(entry: PendingSale): Promise<void> {
  * respuesta la conserva: es dinero que ya se cobró.
  * - 200 OK → remove
  * - 401 → keep y se corta la pasada (las demás darían lo mismo hasta volver a entrar)
+ * - 403 de tienda suspendida → igual que el 401: se corta y sube sola al reactivarla
  * - 408, 409, 423, 425, 429 → keep (se arregla sin tocar la venta)
  * - otro 4xx → se marca `rejected_at` y espera a una persona
  * - 5xx / error de red → keep
@@ -228,7 +230,8 @@ export async function flushPending(
     } catch (err: any) {
       const status = err?.response?.status as number | undefined
       const sinRed = isNetworkError(err)
-      const definitivo = !sinRed && !!status && status >= 400 && status < 500 && !REINTENTABLES.has(status)
+      const suspendida = esCuentaSuspendida(err)
+      const definitivo = !sinRed && !suspendida && !!status && status >= 400 && status < 500 && !REINTENTABLES.has(status)
       // Si guardar la marca falla, la venta sigue en la cola tal como estaba.
       await updatePending({
         ...entry,
@@ -242,7 +245,7 @@ export async function flushPending(
         continue
       }
       result.kept++
-      if (status === 401) {
+      if (status === 401 || suspendida) {
         result.kept += pending.slice(i + 1).filter((p) => !p.rejected_at).length
         break
       }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { platformApi, PlatformOrg, OrgDependencies, IndustryPreset, nombrePlan } from '../../api/platform'
 import { toast } from '../../store/toastStore'
+import { alternarSuspension } from './suspenderOrg'
 import { PlatformPageShell } from '../../components/platform/PlatformPageShell'
 import { KPICard } from '../../components/platform/KPICard'
 import { DataTable, DataTableColumn } from '../../components/platform/DataTable'
@@ -118,6 +119,7 @@ function RowMenu({
   onExport,
   onArchive,
   onUnarchive,
+  onSuspender,
   onDelete,
 }: {
   org: PlatformOrg
@@ -127,6 +129,7 @@ function RowMenu({
   onExport: () => void
   onArchive: () => void
   onUnarchive: () => void
+  onSuspender: () => void
   onDelete: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -198,6 +201,12 @@ function RowMenu({
             <i className="fa-solid fa-file-export" style={{ marginRight: 8, width: 12 }} /> Exportar JSON
           </button>
           <div style={{ borderTop: '1px solid var(--p-border)' }} />
+          {org.is_active && (
+            <button style={org.status === 'SUSPENDED' ? itemStyle : dangerStyle} onClick={() => { setOpen(false); onSuspender() }}>
+              <i className={`fa-solid ${org.status === 'SUSPENDED' ? 'fa-circle-play' : 'fa-circle-pause'}`} style={{ marginRight: 8, width: 12 }} />
+              {org.status === 'SUSPENDED' ? ' Reactivar' : ' Suspender'}
+            </button>
+          )}
           {org.is_active ? (
             <button style={itemStyle} onClick={() => { setOpen(false); onArchive() }}>
               <i className="fa-solid fa-box-archive" style={{ marginRight: 8, width: 12 }} /> Archivar
@@ -575,6 +584,7 @@ export function PlatformOrganizations() {
           onExport={() => handleExport(o)}
           onArchive={() => handleArchive(o)}
           onUnarchive={() => handleUnarchive(o)}
+          onSuspender={async () => { if (await alternarSuspension(o)) load() }}
           onDelete={() => openDelete(o)}
         />
       ),

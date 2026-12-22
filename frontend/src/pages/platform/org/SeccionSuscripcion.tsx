@@ -401,7 +401,7 @@ export function SeccionSuscripcion({
             </div>
             <p className="sm:col-span-2 text-xs text-dax-muted">
               Cambiar el plan aquí también cambia el plan de la organización. Los estados automáticos los calcula el sistema con las fechas y los cargos;
-              suspendida y cortesía se quedan hasta que se quiten a mano y no bloquean ningún acceso.
+              suspendida y cortesía se quedan hasta que se quiten a mano y no bloquean ningún acceso: para bloquear a la tienda usa «Suspender» arriba en la ficha.
             </p>
           </div>
         )}

@@ -16,6 +16,7 @@ import {
 } from '../../api/platform'
 import { toast } from '../../store/toastStore'
 import { useImpersonationStore } from '../../store/impersonationStore'
+import { alternarSuspension } from './suspenderOrg'
 import { PlatformPageShell } from '../../components/platform/PlatformPageShell'
 import { StatusBadge } from '../../components/platform/StatusBadge'
 import { SideDrawer } from '../../components/platform/SideDrawer'
@@ -640,6 +641,16 @@ export function PlatformOrgDetail() {
       <button onClick={() => setImpersonateOpen(true)} style={buttonSecondary} title="Modo auditoría — registra el acceso y navega al dashboard HQ">
         <i className="fa-solid fa-eye" /> Audit
       </button>
+      {org.is_active && (
+        <button
+          onClick={async () => { if (await alternarSuspension(org)) load() }}
+          style={org.status === 'SUSPENDED' ? buttonPrimary : buttonSecondary}
+          title={org.status === 'SUSPENDED' ? 'Devuelve el acceso a la tienda' : 'Bloquea a toda la tienda hasta reactivarla'}
+        >
+          <i className={`fa-solid ${org.status === 'SUSPENDED' ? 'fa-circle-play' : 'fa-circle-pause'}`} />
+          {org.status === 'SUSPENDED' ? ' Reactivar' : ' Suspender'}
+        </button>
+      )}
       <button onClick={() => setEditOpen(true)} style={buttonPrimary}>
         <i className="fa-solid fa-pen" /> Editar
       </button>
@@ -704,6 +715,20 @@ export function PlatformOrgDetail() {
           <div><strong style={{ color: 'var(--p-text)' }}>{counts.activeModules}</strong> módulos activos</div>
         </div>
       </div>
+
+      {org.is_active && org.status === 'SUSPENDED' && (
+        <div role="status" style={{ ...card, borderColor: 'var(--p-danger)', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+          <i className="fa-solid fa-circle-pause" style={{ color: 'var(--p-danger)', marginTop: 3 }} />
+          <div style={{ minWidth: 0, fontSize: 13 }}>
+            <strong style={{ color: 'var(--p-text)' }}>
+              Tienda suspendida{org.suspendida_en ? ` desde el ${new Date(org.suspendida_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}: su gente no puede entrar.
+            </strong>
+            <div style={{ color: 'var(--p-muted)', marginTop: 4 }}>
+              Mensaje que ve la tienda: «{org.suspension_motivo || 'Tu cuenta está suspendida. Comunícate con Atlas para reactivarla.'}»
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Sección Plan y uso ────────────────────────────────────────── */}
       <section style={card}>

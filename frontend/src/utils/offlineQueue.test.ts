@@ -103,6 +103,30 @@ describe('flushPending', () => {
     expect(filas.size).toBe(0)
   })
 
+  it('con la tienda suspendida no pierde ninguna, no la rechaza y sube sola al reactivarla', async () => {
+    encolar('a'); encolar('b'); encolar('c')
+    const suspendida = {
+      response: {
+        status: 403,
+        headers: { 'x-atlas-bloqueo': 'cuenta-suspendida' },
+        data: { detail: 'Tienda suspendida' },
+      },
+    }
+    const poster = vi.fn().mockRejectedValue(suspendida)
+    expect(await flushPending(poster)).toMatchObject({ sent: 0, rejected: 0, kept: 3 })
+    expect(poster).toHaveBeenCalledTimes(1)
+    expect([...filas.values()].every((f) => !f.rejected_at)).toBe(true)
+
+    expect((await flushPending(async () => ({}))).sent).toBe(3)
+    expect(filas.size).toBe(0)
+  })
+
+  it('un 403 sin esa cabecera sí queda como rechazada', async () => {
+    encolar('a')
+    expect(await flushPending(async () => { throw http(403, 'Sin permiso') })).toMatchObject({ rejected: 1, kept: 0 })
+    expect(filas.get('a')?.rejected_at).toBeTruthy()
+  })
+
   it.each([408, 409, 423, 425, 429, 500, 503])('HTTP %i: la conserva y la reintenta sola', async (status) => {
     encolar('a')
     expect(await flushPending(async () => { throw http(status, 'x') })).toMatchObject({ rejected: 0, kept: 1 })

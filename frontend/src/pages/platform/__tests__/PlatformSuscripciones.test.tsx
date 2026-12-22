@@ -4,7 +4,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 
 const { api, rol, exito, fallo } = vi.hoisted(() => ({
-  api: { listar: vi.fn(), detalle: vi.fn(), guardar: vi.fn(), generarCargo: vi.fn(), registrarPago: vi.fn(), cancelarCargo: vi.fn() },
+  api: { listar: vi.fn(), detalle: vi.fn(), guardar: vi.fn(), generarCargo: vi.fn(), registrarPago: vi.fn(), cancelarCargo: vi.fn(),
+         corte: vi.fn(), revisarCorte: vi.fn(), suspenderPorAdeudo: vi.fn(), darProrroga: vi.fn() },
   rol: { valor: 'SUPERADMIN' }, exito: vi.fn(), fallo: vi.fn(),
 }))
 vi.mock('../../../api/suscripciones', async (original) => ({
@@ -46,6 +47,12 @@ const PLANES = [
   { clave: 'PRO', nombre: 'ONE PRO', precio_mxn: 999 },
 ] as never
 
+const CORTE_VACIO = { dias_de_gracia: 5, suspension_automatica: false, items: [] }
+const MOROSA = {
+  organization_id: 7, organizacion: 'Morosa SA', situacion: 'por_suspender', dias_atraso: 31, vencido_desde: '2026-11-20',
+  suspende_el: '2026-11-26', saldo_vencido: '499.00', motivo_sugerido: 'Tu mensualidad venció.', suspension_origen: null,
+}
+
 beforeEach(() => {
   rol.valor = 'SUPERADMIN'
   exito.mockReset(); fallo.mockReset()
@@ -55,6 +62,10 @@ beforeEach(() => {
   api.generarCargo.mockReset().mockResolvedValue({ creado: true, cargo: CARGO })
   api.registrarPago.mockReset().mockResolvedValue({ ...DETALLE, cargos: [{ ...CARGO, estado: 'pagado', vencido: false, saldo: '0.00' }] })
   api.cancelarCargo.mockReset().mockResolvedValue(DETALLE)
+  api.corte.mockReset().mockResolvedValue(CORTE_VACIO)
+  api.revisarCorte.mockReset().mockResolvedValue({ ...CORTE_VACIO, cargos_generados: 2, suspendidas: 0, por_suspender: 1, en_gracia: 0 })
+  api.suspenderPorAdeudo.mockReset().mockResolvedValue({ status: 'SUSPENDED' })
+  api.darProrroga.mockReset().mockResolvedValue({ status: 'ACTIVE', situacion: 'en_prorroga', prorroga_hasta: '2026-12-30', suspende_el: '2026-12-31' })
 })
 afterEach(cleanup)
 
@@ -86,6 +97,47 @@ describe('Plataforma · Suscripciones', () => {
     expect(filtros.getByRole('button', { name: 'Vencida · 1' }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(filtros.getByRole('button', { name: 'Todas' }))
     await waitFor(() => expect(api.listar).toHaveBeenLastCalledWith(undefined))
+  })
+})
+
+describe('Plataforma · corte por adeudo', () => {
+  const pintar = () => render(<MemoryRouter><PlatformSuscripciones /></MemoryRouter>)
+
+  it('dice la regla vigente y, sin adeudos, que no hay nadie', async () => {
+    pintar()
+    const panel = await screen.findByTestId('panel-corte')
+    expect(panel.textContent).toContain('5 día(s) de gracia')
+    expect(panel.textContent).toContain('tú decides si se suspende')
+    expect(panel.textContent).toContain('Ninguna tienda con suscripción tiene adeudo vencido')
+  })
+
+  it('una tienda que pasó la gracia se suspende con un toque (tras confirmar)', async () => {
+    api.corte.mockResolvedValue({ ...CORTE_VACIO, items: [MOROSA] })
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    pintar()
+    const fila = await screen.findByTestId('corte-7')
+    expect(fila.textContent).toContain('Por suspender')
+    expect(fila.textContent).toContain('$499.00')
+    expect(fila.textContent).toContain('31 días')
+    fireEvent.click(within(fila).getByRole('button', { name: 'Suspender' }))
+    await waitFor(() => expect(api.suspenderPorAdeudo).toHaveBeenCalledWith(7))
+    confirmar.mockRestore()
+  })
+
+  it('cancelar la confirmación no suspende', async () => {
+    api.corte.mockResolvedValue({ ...CORTE_VACIO, items: [MOROSA] })
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    pintar()
+    fireEvent.click(within(await screen.findByTestId('corte-7')).getByRole('button', { name: 'Suspender' }))
+    expect(api.suspenderPorAdeudo).not.toHaveBeenCalled()
+    confirmar.mockRestore()
+  })
+
+  it('"Revisar ahora" corre la revisión y cuenta lo que hizo', async () => {
+    pintar()
+    fireEvent.click(within(await screen.findByTestId('panel-corte')).getByRole('button', { name: /Revisar ahora/ }))
+    await waitFor(() => expect(exito).toHaveBeenCalled())
+    expect(exito.mock.calls[0][0]).toContain('2 cargo(s) nuevo(s)')
   })
 })
 
@@ -152,5 +204,57 @@ describe('Ficha de organización · sección Suscripción', () => {
     pintar()
     await screen.findByTestId('cargo-31')
     expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('Plataforma · cobranza a la vista (fase 4)', () => {
+  const pintar = () => render(<MemoryRouter><PlatformSuscripciones /></MemoryRouter>)
+  const RESUMEN = {
+    vence_esta_semana: { tiendas: 2, monto: '998.00' }, vencido: { tiendas: 1, monto: '499.00' },
+    suspendidas: { tiendas: 0, monto: '0.00' }, cobrado_este_mes: '1500.00', por_suspender: 1, proceden_manana: 0,
+  }
+
+  it('resume la cobranza y lista lo que vence esta semana', async () => {
+    api.corte.mockResolvedValue({
+      ...CORTE_VACIO, resumen: RESUMEN,
+      por_vencer: [{ organization_id: 9, organizacion: 'Puntual SA', vence_el: '2026-12-24', importe: '499.00' }],
+    })
+    pintar()
+    const resumen = await screen.findByTestId('resumen-cobranza')
+    expect(resumen.textContent).toContain('Vence esta semana')
+    expect(resumen.textContent).toContain('2 tiendas')
+    expect(resumen.textContent).toContain('Cobrado este mes')
+    const lista = screen.getByTestId('por-vencer')
+    expect(lista.textContent).toContain('Puntual SA')
+    expect(lista.textContent).toContain('24 dic 2026')
+  })
+
+  it('da prórroga desde la tarjeta de la tienda', async () => {
+    api.corte.mockResolvedValue({ ...CORTE_VACIO, resumen: RESUMEN, items: [MOROSA] })
+    pintar()
+    const fila = await screen.findByTestId('corte-7')
+    fireEvent.click(within(fila).getByRole('button', { name: 'Prórroga' }))
+    fireEvent.change(within(fila).getByLabelText('Prórroga de Morosa SA hasta'), { target: { value: '2026-12-30' } })
+    fireEvent.click(within(fila).getByRole('button', { name: 'Guardar prórroga' }))
+    await waitFor(() => expect(api.darProrroga).toHaveBeenCalledWith(7, '2026-12-30'))
+    await waitFor(() => expect(exito).toHaveBeenCalled())
+  })
+
+  it('la tienda con prórroga lo dice y se le puede quitar', async () => {
+    api.corte.mockResolvedValue({ ...CORTE_VACIO, items: [{ ...MOROSA, situacion: 'en_prorroga', prorroga_hasta: '2026-12-30' }] })
+    pintar()
+    const fila = await screen.findByTestId('corte-7')
+    expect(fila.textContent).toContain('Con prórroga')
+    expect(fila.textContent).toContain('prórroga hasta el 30 dic 2026')
+    fireEvent.click(within(fila).getByRole('button', { name: 'Prórroga' }))
+    fireEvent.click(within(fila).getByRole('button', { name: 'Quitar' }))
+    await waitFor(() => expect(api.darProrroga).toHaveBeenCalledWith(7, null))
+  })
+
+  it('a la suspendida por otro motivo no se le ofrece prórroga', async () => {
+    api.corte.mockResolvedValue({ ...CORTE_VACIO, items: [{ ...MOROSA, situacion: 'suspendida', suspension_origen: 'manual' }] })
+    pintar()
+    const fila = await screen.findByTestId('corte-7')
+    expect(within(fila).queryByRole('button', { name: 'Prórroga' })).toBeNull()
   })
 })

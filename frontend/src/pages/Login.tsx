@@ -21,8 +21,8 @@ function useFuenteLogin() {
 }
 
 /* Marca de Atlas Tech (la "A" en el círculo). Vive aquí porque solo el login
-   la usa; el resto de la app sigue con AtlasMark. */
-function MarcaAtlas() {
+   y «Cuenta suspendida» la usan; el resto de la app sigue con AtlasMark. */
+export function MarcaAtlas() {
   return (
     <svg viewBox="0 0 375.71 340" fill="currentColor" aria-hidden="true">
       <polygon points="252.36 236.3 195.47 110.84 140.66 236.21 98.8 235.8 174.88 71.93 216.92 71.85 295.23 235.73 252.36 236.3" />
