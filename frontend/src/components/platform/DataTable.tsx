@@ -11,6 +11,8 @@ export interface DataTableColumn<T> {
   sortValue?: (row: T) => string | number
   sortable?: boolean
   width?: string
+  /** En teléfono la tarjeta la enseña siempre, aunque no esté entre las primeras. */
+  enTarjeta?: boolean
 }
 
 export type RowId = string | number
@@ -247,7 +249,8 @@ export function DataTable<T>({
       background: 'var(--p-surface)',
       border: '1px solid var(--p-border)',
       borderRadius: 14,
-      overflow: 'hidden',
+      // En tarjetas el menú «⋮» de la última fila cae fuera de la caja: no se recorta.
+      overflow: cardCols ? 'visible' : 'hidden',
       fontFamily: 'var(--font-sans)',
     }}>
       {hasTopBar && (showBulkToolbar ? (
@@ -273,7 +276,7 @@ export function DataTable<T>({
                 style={{
                   background: 'var(--p-surface-2)', border: '1px solid var(--p-border)',
                   color: 'var(--p-text)', padding: '8px 12px', borderRadius: 8,
-                  fontSize: 13, width: 260, outline: 'none', fontFamily: 'var(--font-sans)',
+                  fontSize: 13, width: 260, maxWidth: '100%', outline: 'none', fontFamily: 'var(--font-sans)',
                 }}
               />
             )}

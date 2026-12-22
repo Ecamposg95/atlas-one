@@ -698,7 +698,7 @@ export function PlatformOrgDetail() {
           </span>
           <span style={{ fontSize: 11, color: 'var(--p-hint)', fontFamily: 'monospace' }}>#{org.id}</span>
         </div>
-        <div style={{ display: 'flex', gap: 18, fontSize: 12, color: 'var(--p-muted)' }}>
+        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 12, color: 'var(--p-muted)' }}>
           <div><strong style={{ color: 'var(--p-text)' }}>{counts.branches}</strong> sucursales</div>
           <div><strong style={{ color: 'var(--p-text)' }}>{counts.users}</strong> usuarios</div>
           <div><strong style={{ color: 'var(--p-text)' }}>{counts.activeModules}</strong> módulos activos</div>
@@ -714,7 +714,7 @@ export function PlatformOrgDetail() {
             onChange={e => onSelectPlan(e.target.value)}
             disabled={cambiandoPlan || plans.length === 0}
             aria-label="Plan de la organización"
-            style={{ ...inputStyle, width: 'auto', minWidth: 220 }}
+            style={{ ...inputStyle, width: 'auto', minWidth: 'min(220px, 100%)', maxWidth: '100%' }}
           >
             {plans.map(p => (
               <option key={p.clave} value={p.clave}>
@@ -730,7 +730,7 @@ export function PlatformOrgDetail() {
               valor={org.perfil_ui}
               onCambio={aplicarPerfilUi}
               deshabilitado={cambiandoPerfil}
-              estilo={{ ...inputStyle, width: 'auto', minWidth: 220 }}
+              estilo={{ ...inputStyle, width: 'auto', minWidth: 'min(220px, 100%)', maxWidth: '100%' }}
             />
             <PerfilEfectivoHint perfilUi={org.perfil_ui} plan={org.plan} />
           </div>
@@ -1005,7 +1005,7 @@ export function PlatformOrgDetail() {
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 320px) 1fr', gap: 16, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 16, alignItems: 'start' }}>
           <div>
             <label style={labelStyle}>Seleccionar preset</label>
             <select
@@ -1318,7 +1318,7 @@ export function PlatformOrgDetail() {
         saving={savingEdit}
         saveLabel="Guardar"
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <div style={{ gridColumn: '1 / -1' }}>
             <label style={labelStyle}>Nombre comercial *</label>
             <input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} required style={inputStyle} />

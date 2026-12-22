@@ -245,6 +245,22 @@ export function PlatformUsers() {
     }
   }
 
+  // ── Encender / apagar ───────────────────────────────────────────────────
+  // Un toque desde la fila, sin abrir el panel: es lo que se hace desde el
+  // teléfono cuando una tienda no ha pagado. Desactivar corta el acceso en la
+  // siguiente petición del usuario; no borra nada y se revierte igual.
+  const toggleActivo = async (u: PlatformUser) => {
+    const apagar = u.is_active
+    if (apagar && !window.confirm(`¿Desactivar a @${u.username}? Deja de poder entrar de inmediato. Sus datos no se tocan.`)) return
+    try {
+      await platformApi.updateUser(u.id, { is_active: !apagar })
+      toast.success(`@${u.username} ${apagar ? 'desactivado' : 'activado'}`)
+      load()
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || 'No se pudo cambiar el estado')
+    }
+  }
+
   // ── Reset password ──────────────────────────────────────────────────────
   const handleResetPassword = async () => {
     if (!resetTarget) return
@@ -383,6 +399,7 @@ export function PlatformUsers() {
     {
       key: 'status',
       label: 'Status',
+      enTarjeta: true,
       sortable: true,
       sortValue: (u) => (u.is_active ? 'a' : 'z'),
       accessor: (u) => <StatusBadge status={u.is_active ? 'active' : 'inactive'} />,
@@ -396,6 +413,7 @@ export function PlatformUsers() {
           user={u}
           isSuperAdmin={isSuperAdmin}
           onEdit={() => openEdit(u)}
+          onToggleActivo={() => toggleActivo(u)}
           onResetPassword={() => setResetTarget(u)}
           onChangeRole={() => openChangeRole(u)}
           onDelete={() => setDelTarget(u)}
@@ -518,7 +536,7 @@ export function PlatformUsers() {
               onChange={(e) => setForm({ ...form, full_name: e.target.value })}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
             <div>
               <label style={labelStyle}>Username *</label>
               <input
@@ -551,7 +569,7 @@ export function PlatformUsers() {
               />
             </div>
           )}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
             <div>
               <label style={labelStyle}>Rol *</label>
               <select
@@ -797,6 +815,7 @@ interface RowActionsProps {
   user: PlatformUser
   isSuperAdmin: boolean
   onEdit: () => void
+  onToggleActivo: () => void
   onResetPassword: () => void
   onChangeRole: () => void
   onDelete: () => void
@@ -806,6 +825,7 @@ function RowActions({
   user,
   isSuperAdmin,
   onEdit,
+  onToggleActivo,
   onResetPassword,
   onChangeRole,
   onDelete,
@@ -879,6 +899,14 @@ function RowActions({
         <i className="fa-solid fa-pen" />
       </button>
       <button
+        onClick={onToggleActivo}
+        title={user.is_active ? 'Desactivar' : 'Activar'}
+        aria-label={`${user.is_active ? 'Desactivar' : 'Activar'} ${user.username}`}
+        style={{ ...iconBtn, color: user.is_active ? 'var(--p-muted)' : 'var(--p-danger)' }}
+      >
+        <i className="fa-solid fa-power-off" />
+      </button>
+      <button
         onClick={() => setOpen((v) => !v)}
         title="Más acciones"
         aria-label={`Más acciones para ${user.username}`}
@@ -900,6 +928,7 @@ function RowActions({
           zIndex: 50,
           overflow: 'hidden',
         }}>
+          {menuItem(user.is_active ? 'Desactivar' : 'Activar', 'fa-power-off', onToggleActivo, { danger: user.is_active })}
           {menuItem('Reset password', 'fa-key', onResetPassword, { disabled: !isSuperAdmin })}
           {menuItem('Cambiar rol', 'fa-id-badge', onChangeRole, { disabled: !isSuperAdmin })}
           {menuItem('Eliminar', 'fa-trash', onDelete, { danger: true, disabled: !isSuperAdmin })}

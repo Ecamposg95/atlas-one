@@ -191,7 +191,7 @@ export function PlatformLayout() {
             onClick={() => setSheetOpen(false)}
           >
             <i className={'fa-solid ' + item.icon} />
-            <span>{item.label}</span>
+            <span>{item.corto ?? item.label}</span>
           </NavLink>
         ))}
         <button type="button" className={'bb-item' + (sheetOpen ? ' active' : '')} onClick={() => setSheetOpen((v) => !v)} aria-label="Más opciones">

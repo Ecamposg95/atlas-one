@@ -553,6 +553,7 @@ export function PlatformOrganizations() {
     {
       key: 'status',
       label: 'Status',
+      enTarjeta: true,
       sortable: true,
       sortValue: o => (!o.is_active ? 'archived' : o.status === 'SUSPENDED' ? 'suspended' : 'active'),
       accessor: o => {
@@ -794,7 +795,7 @@ export function PlatformOrganizations() {
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <div style={{ gridColumn: '1 / -1' }}>
             <label style={labelStyle}>Nombre comercial *</label>
             <input

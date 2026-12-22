@@ -4,14 +4,16 @@ export interface PlatformNavItem {
   label: string
   icon: string
   to: string
+  /** Rótulo para la barra inferior del teléfono, donde el largo no cabe. */
+  corto?: string
 }
 
 export const NAV_PLATFORM: PlatformNavItem[] = [
   { label: 'Dashboard',      icon: 'fa-gauge-high',              to: '/platform/metrics' },
   { label: 'Health',         icon: 'fa-heart-pulse',             to: '/platform/health' },
   { label: 'Alerts',         icon: 'fa-triangle-exclamation',    to: '/platform/alerts' },
-  { label: 'Organizaciones', icon: 'fa-building',                to: '/platform/organizations' },
-  { label: 'Suscripciones',  icon: 'fa-file-invoice-dollar',     to: '/platform/suscripciones' },
+  { label: 'Organizaciones', icon: 'fa-building',                to: '/platform/organizations', corto: 'Tiendas' },
+  { label: 'Suscripciones',  icon: 'fa-file-invoice-dollar',     to: '/platform/suscripciones', corto: 'Cobros' },
   { label: 'Usuarios',       icon: 'fa-users',                   to: '/platform/users' },
   { label: 'Sucursales',     icon: 'fa-store',                   to: '/platform/branches' },
   { label: 'Reportes',       icon: 'fa-chart-line',              to: '/platform/reportes' },
@@ -29,12 +31,17 @@ export const NAV_ADMIN: PlatformNavItem[] = [
   { label: 'Audit Log',     icon: 'fa-scroll',       to: '/platform/audit' },
 ]
 
-/** Las 4 entradas de la barra inferior en teléfono; el resto va en la hoja "Más". */
+/**
+ * Las 4 entradas de la barra inferior en teléfono; el resto va en la hoja "Más".
+ * Desde 2026-12-21 son las de operar cuentas (quién debe, a quién se apaga):
+ * es lo que se hace con el teléfono en la mano. Reportes, Alerts y Cash Audit
+ * siguen a un toque en "Más".
+ */
 export const MOBILE_PRIMARY_PATHS = [
   '/platform/metrics',
-  '/platform/reportes',
-  '/platform/alerts',
-  '/platform/cash-audit',
+  '/platform/organizations',
+  '/platform/suscripciones',
+  '/platform/users',
 ]
 
 export function splitMobileNav(

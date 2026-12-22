@@ -671,7 +671,12 @@
 .pv2 .pv2-dt-card-actions {
   margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--p-border-2);
   display: flex; gap: 8px; flex-wrap: wrap;
+  /* A la derecha: los menús «⋮» abren hacia la izquierda desde su botón y,
+     con el botón pegado al borde izquierdo, se salían de la pantalla. */
+  justify-content: flex-end;
 }
+/* En la tarjeta los botones de la fila se tocan con el dedo: 40 px de alto. */
+.pv2 .pv2-dt-card-actions button { min-width: 40px; min-height: 40px; }
 
 /* ── Tablero por organización (spec 2026-09-09 §4.4, adaptada) ── */
 .pv2 .pv2-segmented {
@@ -744,6 +749,8 @@
   border-radius: 8px; min-height: 44px;
 }
 .pv2 .pv2-bottombar .bb-item i { font-size: 17px; }
+.pv2 .pv2-bottombar .bb-item { min-width: 0; }
+.pv2 .pv2-bottombar .bb-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv2 .pv2-bottombar .bb-item.active { color: var(--p-accent); }
 
 /* Hoja "Más" (resto de la navegación en teléfono) */

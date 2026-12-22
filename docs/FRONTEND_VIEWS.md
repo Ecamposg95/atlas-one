@@ -534,6 +534,8 @@ Las vistas marcadas 📱 se adaptan a teléfono con el kit de `components/ui/` (
 
 > Todo bajo `/platform/*`, gate SUPERADMIN, dentro de `PlatformLayout`, tema `platform-v2.css` (`--p-*`). Dos generaciones conviven: **v2 "Editorial"** (Metrics/Health, `components/platform/v2/*`) y **v1 "PageShell"** (el resto: `PlatformPageShell` + `DataTable` + `SideDrawer` + `ConfirmModal`).
 
+> **En teléfono (2026-12-21).** La plataforma no usa el kit `ui/` del admin: su responsivo vive en `DataTable` (tarjetas bajo 640 px) y `platform-v2.css`. Reglas: una columna con `enTarjeta: true` sale siempre en la tarjeta (`dataTableCards.ts`; úsala para el estado, que es lo que se consulta con el teléfono en la mano); las acciones de la tarjeta van a la derecha y miden 40 px; `SideDrawer` ocupa la pantalla completa; la barra inferior (≤480 px) lleva Dashboard, Tiendas, Cobros y Usuarios (`MOBILE_PRIMARY_PATHS`, rótulo corto en `corto`) y lo demás va en «Más». En Usuarios hay un botón de encendido por fila que activa o desactiva sin abrir el panel; en la ficha, los cargos de la suscripción son tarjetas con «Registrar pago» a la vista.
+
 ### `/platform` — Layout del panel
 - **Archivo:** `pages/platform/PlatformLayout.tsx` (165 líneas)
 - **Propósito:** Cascarón: sidebar (grupos **Platform** y **Admin**), buscador `⌘K` (`CommandPalette`), `ImpersonationBanner`, `Outlet`.
