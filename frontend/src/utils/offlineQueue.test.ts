@@ -1,12 +1,10 @@
-import { describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 
-import { droppedSaleMessage } from './offlineQueue'
+import { flushPending, listPending, rejectedSaleMessage, retryRejected, REPLAY_MIN_AGE_MS, type PendingSale } from './offlineQueue'
 
-// Una venta encolada que el backend rechaza con 4xx se BORRA de la cola: ese
-// cobro ya ocurrió en el mundo real (el cliente pagó) y nunca va a quedar
-// registrado. Antes solo se hacía `console.warn`, así que el dinero se perdía
-// en silencio. El caso que lo dispara en producción es el 422 por un
-// porcentaje de comisión cambiado mientras el POS estaba sin red.
+// Una venta encolada ya se cobró: el cliente pagó y se llevó la mercancía. Hasta
+// 2026-12-22 cualquier 4xx la BORRABA de la cola, incluida la sesión vencida
+// (401). Ahora solo sale de la cola la que el servidor confirma.
 
 const venta = (payments: unknown) => ({
   id: 'abc-123',
@@ -15,9 +13,9 @@ const venta = (payments: unknown) => ({
   attempts: 1,
 })
 
-describe('droppedSaleMessage', () => {
+describe('rejectedSaleMessage', () => {
   it('nombra el monto cobrado y el motivo del rechazo', () => {
-    const msg = droppedSaleMessage(
+    const msg = rejectedSaleMessage(
       venta([{ method: 'CARD', amount: 1035 }]),
       { response: { status: 422, data: { detail: 'Pagos insuficientes: recibido 1000.00 vs total 1000.00 (incluye comisión tarjeta 35.00)' } } },
     )
@@ -27,7 +25,7 @@ describe('droppedSaleMessage', () => {
   })
 
   it('suma todos los renglones de un pago mixto', () => {
-    const msg = droppedSaleMessage(
+    const msg = rejectedSaleMessage(
       venta([{ method: 'CASH', amount: 600 }, { method: 'CARD', amount: 517.5 }]),
       { response: { status: 400, data: { detail: 'Caja cerrada' } } },
     )
@@ -36,17 +34,108 @@ describe('droppedSaleMessage', () => {
   })
 
   it('sin detalle usable cae a un motivo genérico con el código HTTP', () => {
-    const msg = droppedSaleMessage(venta([{ method: 'CASH', amount: 50 }]), { response: { status: 409 } })
+    const msg = rejectedSaleMessage(venta([{ method: 'CASH', amount: 50 }]), { response: { status: 409 } })
     expect(msg).toContain('50.00')
     expect(msg).toContain('409')
   })
 
   it('aguanta un payload sin pagos', () => {
-    const msg = droppedSaleMessage(
+    const msg = rejectedSaleMessage(
       { id: 'x', payload: null, enqueued_at: 0, attempts: 0 },
       { response: { status: 422, data: { detail: 'Sin productos' } } },
     )
     expect(msg).toContain('Sin productos')
     expect(msg).not.toContain('NaN')
+  })
+})
+
+/** IndexedDB mínimo en memoria: solo lo que usa la cola (add/put/getAll/delete). */
+function idbFalso(filas: Map<string, PendingSale>) {
+  const pedir = (hacer: () => unknown) => {
+    const req: any = {}
+    queueMicrotask(() => { req.result = hacer(); req.onsuccess?.() })
+    return req
+  }
+  const store = {
+    add: (e: PendingSale) => pedir(() => filas.set(e.id, structuredClone(e))),
+    put: (e: PendingSale) => pedir(() => filas.set(e.id, structuredClone(e))),
+    getAll: () => pedir(() => [...filas.values()].map((f) => structuredClone(f))),
+    delete: (id: string) => pedir(() => filas.delete(id)),
+  }
+  const db = { transaction: () => ({ objectStore: () => store }), close: () => {} }
+  return { open: () => pedir(() => db) }
+}
+
+const http = (status: number, detail?: string) => ({ response: { status, data: { detail } } })
+
+describe('flushPending', () => {
+  const filas = new Map<string, PendingSale>()
+  const encolar = (id: string, extra: Partial<PendingSale> = {}) =>
+    filas.set(id, {
+      id, attempts: 0, enqueued_at: Date.now() - REPLAY_MIN_AGE_MS - 1000 + filas.size,
+      payload: { client_uuid: id, payments: [{ method: 'CASH', amount: 100 }] }, ...extra,
+    })
+
+  beforeEach(() => {
+    filas.clear()
+    vi.stubGlobal('indexedDB', idbFalso(filas))
+  })
+
+  it('quita de la cola la venta confirmada', async () => {
+    encolar('a')
+    const r = await flushPending(async () => ({}))
+    expect(r.sent).toBe(1)
+    expect(filas.size).toBe(0)
+  })
+
+  it('con la sesión vencida no pierde ninguna y deja de insistir', async () => {
+    encolar('a'); encolar('b'); encolar('c')
+    const poster = vi.fn().mockRejectedValue(http(401, 'Token vencido'))
+    const r = await flushPending(poster)
+    expect(poster).toHaveBeenCalledTimes(1)
+    expect(r).toMatchObject({ sent: 0, rejected: 0, kept: 3 })
+    expect(filas.size).toBe(3)
+
+    // Al volver a entrar se envían solas, con su mismo client_uuid.
+    const enviadas: unknown[] = []
+    await flushPending(async (p) => { enviadas.push((p as any).client_uuid) })
+    expect(enviadas).toEqual(['a', 'b', 'c'])
+    expect(filas.size).toBe(0)
+  })
+
+  it.each([408, 409, 423, 425, 429, 500, 503])('HTTP %i: la conserva y la reintenta sola', async (status) => {
+    encolar('a')
+    expect(await flushPending(async () => { throw http(status, 'x') })).toMatchObject({ rejected: 0, kept: 1 })
+    expect(filas.get('a')?.rejected_at).toBeUndefined()
+    expect((await flushPending(async () => ({}))).sent).toBe(1)
+  })
+
+  it('sin red la conserva', async () => {
+    encolar('a')
+    await flushPending(async () => { throw { code: 'ERR_NETWORK' } })
+    expect(filas.get('a')).toMatchObject({ attempts: 1 })
+  })
+
+  it.each([400, 403, 404, 422])('HTTP %i: la guarda como rechazada, avisa una vez y sigue con las demás', async (status) => {
+    encolar('a'); encolar('b')
+    const poster = vi.fn(async (p: unknown) => {
+      if ((p as any).client_uuid === 'a') throw http(status, 'Stock insuficiente')
+    })
+    const r = await flushPending(poster)
+    expect(r).toMatchObject({ sent: 1, rejected: 1 })
+    expect(r.rejectedMessages[0]).toContain('Stock insuficiente')
+    expect(filas.get('a')).toMatchObject({ last_error: 'Stock insuficiente' })
+    expect(filas.get('a')?.rejected_at).toBeTruthy()
+
+    poster.mockClear()
+    expect((await flushPending(poster)).rejectedMessages).toEqual([])
+    expect(poster).not.toHaveBeenCalled()
+  })
+
+  it('una rechazada se puede reintentar a mano', async () => {
+    encolar('a', { rejected_at: 1, last_error: 'Stock insuficiente' })
+    await retryRejected((await listPending())[0])
+    expect((await flushPending(async () => ({}))).sent).toBe(1)
+    expect(filas.size).toBe(0)
   })
 })
