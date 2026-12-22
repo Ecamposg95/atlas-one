@@ -29,6 +29,8 @@ const ACTIVE_FILTERS: { key: ActiveFilter; label: string }[] = [
 const SCOPE_LABEL: Record<string, string> = {
   'catalog:read': 'Leer catálogo (tienda en línea)',
   'leads:write':  'Registrar contactos (tienda en línea)',
+  'admin:read':   'Ver sucursales y usuarios (agente)',
+  'branches:write': 'Crear sucursales (agente)',
 }
 
 // ── Utilities ────────────────────────────────────────────────────────────────

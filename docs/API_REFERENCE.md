@@ -295,6 +295,29 @@ curl -X POST -H "Authorization: Bearer $KEY" -H "Idempotency-Key: sel-2026-11-17
   `{piezas: [{product_id, name, consultas}] (top 10), prospectos}` (días de México); 403 a quien no es
   admin, 404 con el módulo apagado, `hasta < desde` → 422.
 
+## API del agente (`/api/agente/v1`)
+
+Para que un agente externo (Atlas Cortex) administre **una** organización con confirmación humana de
+su lado. No usa JWT: autentica con una llave de servidor (`Authorization: Bearer atlas_...` o
+`X-Api-Key`), igual que el canal pero **sin** exigir el módulo `tienda_en_linea` y con scopes propios.
+La organización es siempre la de la llave: ninguna ruta acepta `organization_id`. Sin llave válida
+401, sin scope 403, más de 120 llamadas/min por llave 429. Las llaves las emite el SUPERADMIN en
+`/api/platform/api-keys`.
+
+| Endpoint | Scope | Respuesta |
+|---|---|---|
+| `GET /sucursales` | `admin:read` | `[{id, nombre, tipo, vende, activa, es_matriz}]` |
+| `GET /usuarios` | `admin:read` | `[{id, usuario, nombre, rol, sucursal_id, activo}]` (nunca contraseñas ni PIN) |
+| `POST /sucursales` | `branches:write` | `{simulacion, sucursal:{...}, hereda_catalogo, variantes}` |
+
+`POST /sucursales` recibe `{nombre, tipo?: HQ|STORE|WAREHOUSE|OFFICE (def STORE), vende?, heredar_catalogo?, simular?}`
+y aplica las mismas reglas que `POST /api/branches/` (una sola matriz, bodega y oficina no venden,
+tope del plan → 403). Con `simular: true` valida y responde lo que se crearía (`sucursal.id` nulo)
+sin guardar. Sin `simular` exige el encabezado `Idempotency-Key` (≤ 200 caracteres; 400 si falta):
+repetir la misma clave con la misma llave devuelve el primer resultado sin crear otra sucursal, y
+con otros datos da 409. Cada alta queda en `platform_audit_log` como `AGENTE_CREATE_BRANCH`, con el
+id y el prefijo de la llave (sin usuario actor).
+
 ## Etiquetas · `/api/labels` `[module:labels]`
 `GET /candidates` (filtros `search`, `department_id`, `brand_id`, `gender`, `only_with_stock`, `product_id`, `created_after` ISO 8601 = solo tallas dadas de alta desde ese instante; la pantalla manda la medianoche local; `carga_id` = solo las variantes que recibieron piezas de esa carga —movimientos con `reference="carga:<id>"`— y `copies_default` y `piezas_carga` salen de lo que entró, no de la existencia) devuelve una fila por variante visible con sus campos de etiqueta, `created_at` (alta de la talla, UTC) y `copies_default` = existencia (admin/dueño suman la organización, el resto su sucursal; tope 99). Las no imprimibles NO se esconden: llegan con `printable:false` y su `reason`. `POST /preview` (`{variant_id}` o datos sueltos) devuelve el layout en dots sobre un lienzo 408×200 —`elements` con textos y el código de barras en `bits`— más el ZPL crudo, para que la pantalla dibuje exactamente lo que va a salir. `POST /jobs` (`{items:[{variant_id, copies}]}`, copias 1..99, tope de 500 etiquetas por lote) devuelve `{content_base64, labels, skipped}`; un renglón sin código de barras cae en `skipped` sin tumbar el trabajo. `GET /test` da la etiqueta de calibración. **El server no imprime**: entrega ZPL en base64 y el navegador lo manda al agente local (`POST https://localhost:9100/print`), igual que el ticket. El layout está portado byte a byte de `atlas_labels/` del repositorio del agente (51 × 25 mm a 203 dpi, Zebra GX420t) y un test lo congela contra un literal. **Tamaño del rollo** (`formato`: `51x25` por omisión | `51x51`): viaja en el cuerpo de `/preview` y `/jobs` y como query en `/test`; `51x51` es un lienzo de 408×406 con los mismos datos más grandes (nombre en dos renglones, código a módulo 3, precio grande) para el rollo cuadrado de Chetumal. Lo elige cada computadora en la pantalla (localStorage `atlas_labels_formato`), como la cola; un formato desconocido es 422. **Papel libre** (centro de impresión, 2026-12-11): `/preview` y `/jobs` aceptan `papel` (`ancho_mm`, `alto_mm`, `dpi` 203|300, `medio`, `dx`, `dy`, `tono`, `velocidad`) y, sin él, usan el de la impresora de etiquetas de la computadora (`X-Device-ID`); orden y garantías en [`impresion/centro-de-impresion.md`](impresion/centro-de-impresion.md). La respuesta de `/preview` trae `papel` y `descripcion`, y `formato` es la plantilla usada o `null`. Una variante que no cabe en el papel cae en `skipped`. `POST /calibracion` (`{herramienta: prueba|alineacion|guardar_en_impresora, papel?}`) devuelve el ZPL en base64.
 
