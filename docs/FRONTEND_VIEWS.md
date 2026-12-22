@@ -15,7 +15,7 @@
 
 ### Routing (`App.tsx`)
 Tres árboles bajo `<BrowserRouter>`:
-1. **`/login`** — público (`Login.tsx`).
+1. **`/login`** — público (`Login.tsx`). **`/cuenta-suspendida`** (`CuentaSuspendida.tsx`, 2026-12-21) — lo único que ve una tienda suspendida: `api/client.ts` trae aquí a quien reciba el 403 con `X-Atlas-Bloqueo`; lee `GET /auth/estado-cuenta` (motivo, desde cuándo), ofrece WhatsApp, «Ya pagué, volver a intentar» y cerrar sesión. Siempre en Niebla. En plataforma se suspende/reactiva desde el menú ⋮ de `/platform/organizations` y el botón de la ficha (`pages/platform/suspenderOrg.ts`). `/platform/suscripciones` abre con el panel «Corte por adeudo» (`PanelCorte.tsx`): regla vigente, tiendas en gracia / por suspender / suspendidas en tarjetas, «Suspender» o «Reactivar» con un toque y «Revisar ahora». En la tienda, `components/layout/AvisoCobro.tsx` (en `Layout` y `MobileLayout`) pinta la franja de cobro. **Cobranza (2026-12-22):** `pages/platform/PanelCorte.tsx` (arriba de `/platform/suscripciones`) muestra el resumen (vence esta semana, vencido, suspendidas, cobrado en el mes), la lista «Vence esta semana» y, por tienda con adeudo, Suspender/Reactivar y «Prórroga» (fecha en línea); `pages/platform/AvisoCorte.tsx` es la franja de todo `PlatformLayout` (menos Suscripciones) cuando hay tiendas por suspender o que proceden mañana.
 2. **`/` (App shell)** — envuelto en `Layout` (sidebar; en teléfono, una barra delgada que abre el menú) tras auth. Aquí viven casi todas las vistas operativas. Incluye `/hq/*`, `/mobile/*`, y el resto de rutas planas.
 3. **`/platform/*`** — panel super-admin, envuelto en `PlatformLayout` (sidebar propia), gate SUPERADMIN.
 

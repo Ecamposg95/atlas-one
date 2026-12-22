@@ -24,6 +24,7 @@ const KIND_OPTIONS = [
   { value: '', label: 'Todos' },
   { value: 'revenue_drop', label: 'Caída de ingresos' },
   { value: 'no_sales_24h', label: 'Sin ventas 24h' },
+  { value: 'corte_adeudo', label: 'Corte por adeudo' },
   { value: 'user_churn', label: 'Churn de usuarios' },
   { value: 'custom', label: 'Custom' },
 ]
@@ -51,6 +52,7 @@ function kindLabel(kind: string): string {
     case 'revenue_drop': return 'Caída de ingresos'
     case 'no_sales_24h': return 'Sin ventas 24h'
     case 'user_churn': return 'Churn'
+    case 'corte_adeudo': return 'Corte por adeudo'
     case 'custom': return 'Custom'
     default: return kind
   }

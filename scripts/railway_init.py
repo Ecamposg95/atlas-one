@@ -242,6 +242,12 @@ COLUMN_MIGRATIONS = [
     # NULL para todas = lista global y cupo del plan. `ai_llamadas` la crea create_all.
     ("organization", "ai_modelos", "ALTER TABLE organization ADD COLUMN ai_modelos JSON;"),
     ("organization", "ai_tokens_dia", "ALTER TABLE organization ADD COLUMN ai_tokens_dia INTEGER;"),
+    # Suspensión de la tienda (2026-12-21): motivo que ve la tienda y desde cuándo.
+    ("organization", "suspension_motivo", "ALTER TABLE organization ADD COLUMN suspension_motivo VARCHAR(300);"),
+    ("organization", "suspendida_en", "ALTER TABLE organization ADD COLUMN suspendida_en TIMESTAMP WITH TIME ZONE;"),
+    ("organization", "suspension_origen", "ALTER TABLE organization ADD COLUMN suspension_origen VARCHAR(20);"),
+    # Prórroga de pago (2026-12-22): hasta ese día no procede suspender por adeudo.
+    ("suscripciones", "prorroga_hasta", "ALTER TABLE suscripciones ADD COLUMN prorroga_hasta DATE;"),
     # Agente, fase A1 (2026-11): lo que el proveedor exige reenviar intacto y las
     # tablas que la pantalla muestra junto a la respuesta. NULL en lo ya guardado.
     ("ai_messages", "nativo", "ALTER TABLE ai_messages ADD COLUMN nativo JSON;"),

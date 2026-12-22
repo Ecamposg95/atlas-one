@@ -6,6 +6,7 @@ import { Toaster } from '../../components/ui/Toast'
 import { LimiteDeError } from '../../components/ui/LimiteDeError'
 import { ImpersonationBanner } from '../../components/layout/ImpersonationBanner'
 import { CommandPalette } from '../../components/platform/CommandPalette'
+import { AvisoCorte } from './AvisoCorte'
 import { NAV_PLATFORM, NAV_ADMIN, MOBILE_PRIMARY_PATHS, splitMobileNav } from './platformNav'
 import '../../styles/platform-v2.css'
 
@@ -171,6 +172,7 @@ export function PlatformLayout() {
         {/* ── Main surface ────────────────────────────────────────── */}
         <div className="pv2-surface">
           <ImpersonationBanner />
+          <AvisoCorte />
           <div className="pv2-content">
             {/* Un fallo de una pantalla no tumba el panel entero: se ve un
                 aviso y el menú sigue vivo. `key` lo reinicia al navegar. */}

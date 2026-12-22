@@ -6,6 +6,7 @@ import {
 } from '../../api/suscripciones'
 import { formatCurrency } from '../../utils/currency'
 import { toast } from '../../store/toastStore'
+import { PanelCorte } from './PanelCorte'
 import { PlatformPageShell } from '../../components/platform/PlatformPageShell'
 import { KPICard } from '../../components/platform/KPICard'
 import { DataTable, DataTableColumn } from '../../components/platform/DataTable'
@@ -30,6 +31,7 @@ export function PlatformSuscripciones() {
   const [estado, setEstado] = useState<EstadoSuscripcion | null>(null)
   const [datos, setDatos] = useState<ListaSuscripciones | null>(null)
   const [cargando, setCargando] = useState(true)
+  const [version, setVersion] = useState(0)
 
   useEffect(() => {
     let vivo = true
@@ -39,7 +41,7 @@ export function PlatformSuscripciones() {
       .catch((e) => toast.error(e?.response?.data?.detail || 'No se pudieron cargar las suscripciones'))
       .finally(() => { if (vivo) setCargando(false) })
     return () => { vivo = false }
-  }, [estado])
+  }, [estado, version])
 
   const t = datos?.totales
   const columnas: DataTableColumn<FilaSuscripcion>[] = [
@@ -80,6 +82,8 @@ export function PlatformSuscripciones() {
         </>
       )}
     >
+      <PanelCorte alCambiar={() => setVersion((v) => v + 1)} />
+
       <div role="group" aria-label="Filtrar por estado" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" style={chip(estado === null)} aria-pressed={estado === null} onClick={() => setEstado(null)}>
           Todas

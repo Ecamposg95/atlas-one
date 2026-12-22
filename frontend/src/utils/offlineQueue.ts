@@ -15,6 +15,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { esCuentaSuspendida } from './cuentaSuspendida'
 import { formatCurrency } from './currency'
 import { errorDetailText } from './errorDetail'
 
@@ -175,6 +176,7 @@ export function droppedSaleMessage(entry: PendingSale, err: any): string {
  * Recorre la cola y reintenta cada venta vía `poster`.
  * - 200 OK → remove
  * - 4xx   → remove + console.warn (likely duplicate/invalid)
+ * - 403 de tienda suspendida → keep (sube al reactivarla)
  * - 5xx   → keep (backend problem, retry later)
  * - network error → keep (still offline)
  * - edad < REPLAY_MIN_AGE_MS → skip (kept)
@@ -216,7 +218,14 @@ export async function flushPending(
         result.kept++
       } else {
         const status = err?.response?.status as number | undefined
-        if (status && status >= 400 && status < 500) {
+        if (esCuentaSuspendida(err)) {
+          // Tienda suspendida: la venta ya se cobró y NO se descarta; sube
+          // sola cuando la reactiven.
+          try {
+            await updatePending({ ...entry, attempts: entry.attempts + 1, last_error: 'cuenta suspendida' })
+          } catch {}
+          result.kept++
+        } else if (status && status >= 400 && status < 500) {
           // 4xx: payload inválido o duplicado. No tiene sentido reintentar.
           console.warn(
             `[offlineQueue] dropping sale ${entry.id} (HTTP ${status}):`,
