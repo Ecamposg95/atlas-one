@@ -22,18 +22,21 @@ const anchoDePantalla = (telefono: boolean) => {
     dispatchEvent: () => false,
   })) as unknown as typeof window.matchMedia
 }
-/** El login tiene dos caras: Horizon (portada del atardecer) en tema oscuro y
- *  Niebla (formulario a la vista) en claro. Las pruebas de siempre son de Horizon. */
+/** Una sola escena para los dos temas: Horizon en oscuro, Niebla en claro. */
 const pintar = (tema: 'dark' | 'light' = 'dark') => {
   localStorage.setItem('atlas_theme', tema)
   return render(<MemoryRouter><ThemeProvider><LoginPage /></ThemeProvider></MemoryRouter>)
 }
 
 const entrar = (usuario: string, clave: string) => {
-  fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
   fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: usuario } })
   fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: clave } })
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+}
+
+const cajero = {
+  access_token: 't', organization: null, branch: null,
+  user: { id: 1, username: 'caja', role: 'CAJERO', platform_role: null },
 }
 
 beforeEach(() => {
@@ -43,76 +46,61 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-describe('LoginPage en tema oscuro (Horizon)', () => {
-  it('abre con la portada; «Iniciar sesión» trae el formulario y un clic fuera regresa', () => {
-    const { container } = pintar()
-    const raiz = container.querySelector('.login')!
-    expect(raiz.classList.contains('is-revealed')).toBe(false)
-    expect(container.querySelector('.login-panel')!.hasAttribute('inert')).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }))
-    expect(raiz.classList.contains('is-revealed')).toBe(true)
-    expect(container.querySelector('.login-panel')!.hasAttribute('inert')).toBe(false)
-    expect(container.querySelector('.login-portada')!.hasAttribute('inert')).toBe(true)
-    fireEvent.click(screen.getByLabelText('Usuario'))
-    expect(raiz.classList.contains('is-revealed')).toBe(true)
-    fireEvent.click(raiz)
-    expect(raiz.classList.contains('is-revealed')).toBe(false)
-  })
-
-  it('el formulario está montado desde el inicio (autocompletado del navegador)', () => {
-    pintar()
-    expect(screen.getByLabelText('Usuario')).toBeTruthy()
-    expect(screen.getByLabelText('Contraseña')).toBeTruthy()
+describe.each([['dark', 'login--horizon'], ['light', 'login--niebla']] as const)('LoginPage en tema %s', (tema, clase) => {
+  it('abre con el formulario a la vista, sin portada ni paso previo', () => {
+    const { container } = pintar(tema)
+    expect(container.querySelector(`.login.${clase}`)).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Iniciar sesión' })).toBeNull()
+    expect(container.querySelector('[inert]')).toBeNull()
     expect(screen.getByLabelText('Usuario').getAttribute('autocomplete')).toBe('username')
     expect(screen.getByLabelText('Contraseña').getAttribute('autocomplete')).toBe('current-password')
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy()
   })
 
   it('lleva los copys del sitio', () => {
-    pintar()
-    expect(screen.getByText('Software de operación')).toBeTruthy()
+    pintar(tema)
+    expect(screen.getByText('Punto de venta · Inventario · Caja')).toBeTruthy()
     const h1 = screen.getByRole('heading', { level: 1 })
-    expect(h1.textContent).toContain('Un punto de venta por')
-    expect(h1.textContent).toContain('cada giro.')
+    expect(h1.textContent).toContain('Tu negocio,')
+    expect(h1.textContent).toContain('al día.')
     expect(screen.getByRole('heading', { name: 'Entra a tu tienda' })).toBeTruthy()
-    const enlace = screen.getByRole('link', { name: /Conoce Atlas ONE/ })
-    expect(enlace.getAttribute('href')).toBe('https://atlasone.com.mx')
+    expect(screen.getByRole('link', { name: /Conoce Atlas ONE/ }).getAttribute('href')).toBe('https://atlasone.com.mx')
     expect(screen.getByText('Atlas ONE — Atlas Tech')).toBeTruthy()
   })
 
-  it('pinta la terminal decorativa sin estorbar al lector de pantalla, también en teléfono', () => {
-    const { container, unmount } = pintar()
-    const terminal = container.querySelector('.login-terminal')
-    expect(terminal).not.toBeNull()
-    expect(terminal!.closest('[aria-hidden="true"]')).not.toBeNull()
+  it('el horizonte es decorativo: no estorba al lector de pantalla, tampoco en teléfono', () => {
+    const { container, unmount } = pintar(tema)
+    const planeta = container.querySelector('.login-planeta')
+    expect(planeta).not.toBeNull()
+    expect(planeta!.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect(container.querySelector('.login-faro')!.closest('[aria-hidden="true"]')).not.toBeNull()
     unmount()
     anchoDePantalla(true)
-    const r = pintar()
-    expect(r.container.querySelector('.login-terminal')).not.toBeNull()
+    const r = pintar(tema)
+    expect(r.container.querySelector('.login-planeta')).not.toBeNull()
     expect(screen.getByLabelText('Usuario')).toBeTruthy()
   })
 
   it('CAJERO entra al POS', async () => {
-    login.mockResolvedValue({
-      access_token: 't', organization: null, branch: null,
-      user: { id: 1, username: 'caja', role: 'CAJERO', platform_role: null },
-    })
-    pintar()
+    login.mockResolvedValue(cajero)
+    pintar(tema)
     entrar('caja', 'secreta')
     expect(login).toHaveBeenCalledWith('caja', 'secreta')
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/atlas-pos'), { timeout: 2000 })
   })
 
-  it('muestra el error cuando el login falla', async () => {
+  it('muestra el error cuando el login falla y la tarjeta lo acusa', async () => {
     login.mockRejectedValue({ response: { data: { detail: 'Credenciales inválidas' } } })
-    pintar()
+    const { container } = pintar(tema)
     entrar('caja', 'mala')
     const alerta = await screen.findByRole('alert')
     expect(alerta.textContent).toBe('Usuario o contraseña incorrectos. Intenta de nuevo.')
+    expect(container.querySelector('.login-tarjeta.is-error')).not.toBeNull()
     expect(navigate).not.toHaveBeenCalled()
   })
 
   it('el ojo alterna el tipo de la contraseña', () => {
-    pintar()
+    pintar(tema)
     const clave = screen.getByLabelText('Contraseña')
     expect(clave.getAttribute('type')).toBe('password')
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
@@ -120,18 +108,16 @@ describe('LoginPage en tema oscuro (Horizon)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
     expect(clave.getAttribute('type')).toBe('password')
   })
-})
 
-describe('LoginPage: animación al entrar', () => {
   it('mientras verifica gira el aro; al entrar el botón dice Bienvenido y la escena amanece', async () => {
     let resolver: (v: unknown) => void = () => {}
     login.mockReturnValue(new Promise((r) => { resolver = r }))
-    const { container } = pintar()
+    const { container } = pintar(tema)
     entrar('caja', 'secreta')
     expect(await screen.findByText('Verificando…')).toBeTruthy()
     expect(container.querySelector('.login-boton__giro')).not.toBeNull()
     expect(container.querySelector('.login.is-success')).toBeNull()
-    resolver({ access_token: 't', organization: null, branch: null, user: { id: 1, username: 'caja', role: 'CAJERO', platform_role: null } })
+    resolver(cajero)
     expect(await screen.findByText('Bienvenido')).toBeTruthy()
     expect(container.querySelector('.login.is-success .login-amanecer')).not.toBeNull()
     expect(container.querySelector('.login-boton__giro')).toBeNull()
@@ -140,7 +126,7 @@ describe('LoginPage: animación al entrar', () => {
 
   it('con contraseña mala no hay animación de entrada y el botón vuelve a Entrar', async () => {
     login.mockRejectedValue(new Error('401'))
-    const { container } = pintar()
+    const { container } = pintar(tema)
     entrar('caja', 'mala')
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(container.querySelector('.login.is-success')).toBeNull()
@@ -148,58 +134,19 @@ describe('LoginPage: animación al entrar', () => {
   })
 })
 
-describe('LoginPage en tema claro (Niebla)', () => {
-  it('abre con el formulario a la vista, sin portada, con los copys y la ilustración decorativa', () => {
+describe('LoginPage: tema y reloj', () => {
+  it('el botón de tema cambia la paleta sin perder lo escrito', () => {
     const { container } = pintar('light')
-    expect(container.querySelector('.login-niebla')).not.toBeNull()
-    expect(container.querySelector('.login-portada')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Iniciar sesión' })).toBeNull()
-    expect(screen.getByLabelText('Usuario').getAttribute('autocomplete')).toBe('username')
-    expect(screen.getByLabelText('Contraseña').getAttribute('autocomplete')).toBe('current-password')
-    const h1 = screen.getByRole('heading', { level: 1 })
-    expect(h1.textContent).toContain('Tu negocio,')
-    expect(h1.textContent).toContain('al día.')
-    expect(screen.getByRole('heading', { name: 'Entra a tu tienda' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Conoce Atlas ONE/ }).getAttribute('href')).toBe('https://atlasone.com.mx')
-    const mostrador = container.querySelector('.ln-mostrador')
-    expect(mostrador).not.toBeNull()
-    expect(mostrador!.closest('[aria-hidden="true"]')).not.toBeNull()
-  })
-
-  it('CAJERO entra al POS sin pasar por la portada', async () => {
-    login.mockResolvedValue({
-      access_token: 't', organization: null, branch: null,
-      user: { id: 1, username: 'caja', role: 'CAJERO', platform_role: null },
-    })
-    pintar('light')
     fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'caja' } })
-    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secreta' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
-    expect(login).toHaveBeenCalledWith('caja', 'secreta')
-    expect(await screen.findByText('Bienvenido')).toBeTruthy()
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/atlas-pos'), { timeout: 2000 })
-  })
-
-  it('muestra el error y el ojo alterna la contraseña', async () => {
-    login.mockRejectedValue(new Error('401'))
-    pintar('light')
-    const clave = screen.getByLabelText('Contraseña')
-    fireEvent.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
-    expect(clave.getAttribute('type')).toBe('text')
-    fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: 'caja' } })
-    fireEvent.change(clave, { target: { value: 'mala' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Usuario o contraseña incorrectos. Intenta de nuevo.')
-    expect(screen.getByRole('button', { name: 'Entrar' })).toBeTruthy()
-  })
-
-  it('el botón de tema cambia de cara: de Niebla a Horizon y de vuelta', () => {
-    const { container } = pintar('light')
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar a tema oscuro' }))
-    expect(container.querySelector('.login-niebla')).toBeNull()
-    expect(container.querySelector('.login-portada')).not.toBeNull()
-    expect(container.querySelector('.login')!.classList.contains('is-revealed')).toBe(false)
+    expect(container.querySelector('.login--horizon')).not.toBeNull()
+    expect((screen.getByLabelText('Usuario') as HTMLInputElement).value).toBe('caja')
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar a tema claro' }))
-    expect(container.querySelector('.login-niebla')).not.toBeNull()
+    expect(container.querySelector('.login--niebla')).not.toBeNull()
+  })
+
+  it('la barra lleva la fecha y la hora de hoy', () => {
+    const { container } = pintar()
+    expect(container.querySelector('.login-reloj')!.textContent).toMatch(/\d{1,2} \S+ · \d{2}:\d{2}$/)
   })
 })
