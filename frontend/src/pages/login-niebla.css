@@ -1,12 +1,9 @@
 /* ─────────────────────────────────────────────────────────────
-   Login en tema claro — Atlas Niebla. Misma estética que el WMS
-   (wms.atlasone.com.mx): fondo niebla con velo ember-índigo, tinta
-   índigo, rótulos en mono, tarjeta blanca con el formulario a la vista
-   y botón de tinta. El ember solo aparece en el énfasis del titular,
-   el foco y la pieza encendida de la ilustración.
-   En tema oscuro el login sigue siendo Horizon (login.css).
-   Todo va bajo `.login-niebla` (prefijo `ln-`): esta hoja viaja en el
-   CSS global porque Login.tsx se importa sin lazy.
+   «Cuenta suspendida» (pages/CuentaSuspendida.tsx) — Atlas Niebla:
+   fondo niebla con velo ember-índigo, tinta índigo, rótulos en mono,
+   tarjeta blanca y botón de tinta. Nació como el login en tema claro;
+   el login vive ahora en login.css (una escena para los dos temas).
+   Todo va bajo `.login-niebla` (prefijo `ln-`).
    ───────────────────────────────────────────────────────────── */
 
 .login-niebla {
@@ -63,17 +60,6 @@
 }
 /* Al entrar, la luz ember crece un momento. */
 .login-niebla.is-success .ln-velo i:nth-child(2) { opacity: 1; transform: rotate(18deg) scale(1.35); }
-
-/* ── Botón de tema (sirve a las dos caras del login) ── */
-.login-tema {
-  position: absolute; top: 20px; right: 20px; z-index: 5;
-  display: grid; place-items: center;
-  width: 40px; height: 40px; border: 0; border-radius: 12px;
-  background: none; color: inherit; opacity: .7; cursor: pointer;
-  transition: opacity .15s ease, background-color .15s ease;
-}
-.login-tema:hover { opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent); }
-.login-tema:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; opacity: 1; }
 
 /* ── Armazón: columna del formulario + vista del mostrador ── */
 .ln-marco {
@@ -167,44 +153,10 @@
 .ln-pie a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ln-pie a:focus-visible { outline: 2px solid var(--ln-ember-texto); outline-offset: 3px; border-radius: 4px; }
 
-/* ── Vista: el mostrador ── */
-.ln-vista { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 22px; }
-.ln-mostrador { width: 100%; max-width: 560px; height: auto; overflow: visible; }
-.ln-pieza { fill: rgba(255, 255, 255, .86); stroke: rgb(var(--ln-tinta-rgb) / .1); stroke-width: 1; }
-.ln-pieza--indigo { fill: var(--ln-indigo); stroke: none; }
-.ln-pieza--lavanda { fill: #AEB5DF; stroke: none; }
-.ln-pieza--ember { fill: var(--ln-ember); stroke: none; filter: drop-shadow(0 10px 18px rgba(242, 98, 42, .45)); }
-.ln-pieza__raya { fill: rgb(var(--ln-tinta-rgb) / .16); }
-.ln-pieza--indigo ~ .ln-pieza__raya, .ln-pieza--ember ~ .ln-pieza__raya { fill: rgba(255, 255, 255, .6); }
-.ln-hilo { fill: none; stroke: var(--ln-ember-texto); stroke-width: 1.5; stroke-dasharray: 2 7; stroke-linecap: round; }
-.ln-ticket { fill: var(--ln-blanco); stroke: rgb(var(--ln-tinta-rgb) / .1); filter: drop-shadow(0 22px 34px rgb(var(--ln-tinta-rgb) / .16)); }
-.ln-ticket__titulo { fill: var(--ln-tinta); }
-.ln-renglon { fill: rgb(var(--ln-tinta-rgb) / .16); }
-.ln-renglon--monto { fill: rgb(var(--ln-tinta-rgb) / .3); }
-.ln-renglon--ember { fill: #FCE6DB; stroke: rgba(242, 98, 42, .55); stroke-width: 1; }
-.ln-ticket__corte { stroke: rgb(var(--ln-tinta-rgb) / .22); stroke-width: 1; stroke-dasharray: 3 5; }
-.ln-ticket__total { fill: rgb(var(--ln-tinta-rgb) / .3); }
-.ln-ticket__total--monto { fill: var(--ln-tinta); }
-.ln-pago--ember { fill: var(--ln-ember); }
-.ln-pago--indigo { fill: var(--ln-indigo); }
-.ln-pago--lavanda { fill: var(--ln-lavanda); }
-.ln-suelo { stroke: rgb(var(--ln-tinta-rgb) / .22); stroke-width: 1; }
-
-.ln-pasos { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; color: var(--ln-tinta); }
-.ln-pasos b { font-weight: 400; color: var(--ln-apagado); margin-right: 6px; }
-
-/* ── Tableta y teléfono: la ilustración sube, compacta, y el formulario manda ── */
 @media (max-width: 900px) {
   .login-niebla { place-items: start center; padding-top: 28px; }
-  .ln-marco { grid-template-columns: minmax(0, 1fr); max-width: 420px; gap: 20px; }
-  .ln-vista { order: -1; }
-  .ln-mostrador { max-height: 170px; width: auto; max-width: 100%; }
-  .ln-pasos { display: none; }
   .ln-cejilla { margin-top: 20px; }
   .ln-tarjeta { margin-top: 20px; }
-}
-@media (max-width: 900px) and (max-height: 700px) {
-  .ln-vista { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
