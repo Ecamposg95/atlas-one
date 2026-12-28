@@ -17,8 +17,8 @@
 | [`modules/GASTRO_MESAS_COMANDAS.md`](modules/GASTRO_MESAS_COMANDAS.md) | Feature doc del flujo mesas → comanda → KDS → cuenta → cobro. |
 | [`presets/README.md`](presets/README.md) | Cómo crear un preset de industria nuevo (composición de módulos, datos vs. código, checklist). |
 | [`presets/ESTADO-DE-MODULOS.md`](presets/ESTADO-DE-MODULOS.md) | Qué módulos están construidos (`disponible` / `en_construccion` / `oculto`) con evidencia, qué promete cada plan y cada preset, y la propuesta para ordenarlos. |
-| [`presets/BOUTIQUE.md`](presets/BOUTIQUE.md) | Preset `ATLAS_POS_BOUTIQUE`: estándar de datos de producto, ticket, etiquetas, funciones de cajera, checklist de alta. |
-| [`playbooks/altas-de-clientes.md`](playbooks/altas-de-clientes.md) | Alta de una tienda: organización, usuarios, catálogo según el POS de origen (Eleventa, Data X POS, rmazh, libreta), existencias, mayoreo, verificación, y cómo se convierte en funciones de IA. |
+| [`presets/BOUTIQUE.md`](presets/BOUTIQUE.md) | Preset `ATLAS_POS_BOUTIQUE`: estándar de datos de producto, ticket, etiquetas, funciones de cajera, checklist de alta. Su §9 lleva el estado operativo de Eleven Fashion (bodega Caridad Ropa, precio por plaza, mercancía cargada el 2026-12-15/17). |
+| [`playbooks/altas-de-clientes.md`](playbooks/altas-de-clientes.md) | Alta de una tienda: organización, usuarios, catálogo según el POS de origen (Eleventa, Data X POS, rmazh, libreta), existencias, mayoreo, verificación, y cómo se convierte en funciones de IA. Incluye cómo registrar una bodega y dar de alta mercancía con dos precios (§5.1, §5.2). |
 | [`ai/README.md`](ai/README.md) | Cimientos de IA: interfaz de proveedor, modelo por tarea con respaldo, cupo, consumo por llamada, bitácora y cómo añadir un modelo. |
 | [`ai/cargar-mercancia.md`](ai/cargar-mercancia.md) | Cargar mercancía con IA: activar el módulo `ai`, reglas e instrucciones, qué ve el proveedor, costos, cargas en `error` y rastro en el kardex. |
 | [`platform/superadmin-creation.md`](platform/superadmin-creation.md) | Crear SUPERADMINs de plataforma. |
