@@ -1,3 +1,4 @@
+import { alCerrarSesionDeTienda } from './sesionTienda'
 import { create } from 'zustand'
 import type { CartItem, CartItemPrice, CartItemPackaging } from '../types/sales'
 import type { ParkedTicket } from '../api/sales'
@@ -120,7 +121,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   saldoVersion: 0,
   parkedTickets: [],
   currentParkedId: null,
-  printerName: localStorage.getItem(LS_PRINTER_KEY) ?? null,
+  printerName: typeof localStorage !== 'undefined' ? localStorage.getItem(LS_PRINTER_KEY) ?? null : null,
 
   addItem: (item: CartItem) => {
     const key = item.cart_key ?? item.product_id
@@ -306,3 +307,6 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   },
   itemCount: () => get().cart.reduce((acc: number, c: CartItem) => acc + c.quantity, 0),
 }))
+
+// Sesión de otra cajera/tienda en esta pestaña: empieza limpio (ver sesionTienda.ts).
+alCerrarSesionDeTienda(() => { const s = usePOSStore.getState(); s.clearCart(); s.setSession(null); s.setParkedTickets([]) })

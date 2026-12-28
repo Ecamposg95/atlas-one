@@ -42,5 +42,8 @@ def get_audit_logs(
     if entity_type:
         q = q.filter(PlatformAuditLog.entity_type == entity_type)
     total = q.count()
-    items = q.order_by(PlatformAuditLog.created_at.desc()).offset(offset).limit(limit).all()
+    # `id` desempata: varias filas del mismo instante no se repiten ni se
+    # pierden entre páginas (la pantalla pagina con offset desde 2026-12-15).
+    items = (q.order_by(PlatformAuditLog.created_at.desc(), PlatformAuditLog.id.desc())
+             .offset(offset).limit(limit).all())
     return {"items": items, "total": total, "limit": limit, "offset": offset}

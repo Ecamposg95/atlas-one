@@ -159,9 +159,15 @@ class ParkedTicketCreate(BaseModel):
 
 
 class ParkedTicketUpdate(BaseModel):
-    """Reemplaza el cart_json de una cuenta abierta (mesa). El merge de
-    'ítems existentes + comanda nueva' lo hace el cliente antes de mandar."""
-    cart_json: dict
+    """Cambia una cuenta abierta (mesa).
+
+    - `cart_json`: shallow-merge de llaves de nivel superior (el POS).
+    - `append_items`: renglones que se AGREGAN a `cart_json.items` con la fila
+      bloqueada (la comanda). Dos meseros que mandan a la vez ya no se borran
+      los platillos uno al otro (auditoría de frontend 2026-12-15).
+    """
+    cart_json: Optional[dict] = None
+    append_items: Optional[list] = None
     notes: Optional[str] = None
 
 

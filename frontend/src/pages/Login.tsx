@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, FormEvent, RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { authApi } from '../api/auth'
+import { authApi, mensajeDeAcceso, pideCodigo, type LoginResponse } from '../api/auth'
 import { useAuthStore } from '../store/authStore'
 import { useTheme } from '../context/ThemeContext'
 import './login.css'
@@ -90,10 +90,15 @@ type Acceso = {
   showPassword: boolean; setShowPassword: (f: (v: boolean) => boolean) => void
   error: string; isLoading: boolean; isSuccess: boolean
   handleSubmit: (e: FormEvent) => void
+  /** Verificación en dos pasos: con `reto`, el formulario pide el código. */
+  reto: string | null
+  codigo: string; setCodigo: (v: string) => void
+  cancelarReto: () => void
 }
 
 function FormularioAcceso({ acceso, enfocar = false }: { acceso: Acceso; enfocar?: boolean }) {
   const { username, setUsername, password, setPassword, showPassword, setShowPassword, error, isLoading, isSuccess } = acceso
+  if (acceso.reto) return <FormularioCodigo acceso={acceso} />
   return (
     <form className="login-form" onSubmit={acceso.handleSubmit}>
       <div className="login-campo">
@@ -169,6 +174,46 @@ function FormularioAcceso({ acceso, enfocar = false }: { acceso: Acceso; enfocar
   )
 }
 
+/* Segundo paso: el código de 6 dígitos de la app de autenticación. */
+function FormularioCodigo({ acceso }: { acceso: Acceso }) {
+  const { codigo, setCodigo, error, isLoading, isSuccess } = acceso
+  return (
+    <form className="login-form" onSubmit={acceso.handleSubmit}>
+      <div className="login-campo">
+        <label htmlFor="login-codigo">Código de verificación</label>
+        <input
+          id="login-codigo"
+          autoFocus
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9 ]*"
+          maxLength={7}
+          value={codigo}
+          onChange={(e) => setCodigo(e.target.value)}
+          placeholder="6 dígitos de tu app"
+          required
+        />
+      </div>
+
+      {error && <p className="login-error" role="alert">{error}</p>}
+
+      <button
+        type="submit"
+        className={`login-boton${isSuccess ? ' is-listo' : ''}`}
+        disabled={isLoading}
+        aria-busy={isLoading && !isSuccess}
+      >
+        {isLoading && !isSuccess && <span className="login-boton__giro" aria-hidden="true" />}
+        {isSuccess ? 'Bienvenido' : isLoading ? 'Verificando…' : 'Confirmar'}
+      </button>
+      <button type="button" className="login-volver" onClick={acceso.cancelarReto} disabled={isLoading}>
+        Volver
+      </button>
+    </form>
+  )
+}
+
 /* Sol o luna en la barra: el login respeta el tema de la app y deja cambiarlo. */
 function BotonTema() {
   const { theme, toggleTheme } = useTheme()
@@ -199,6 +244,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [reto, setReto] = useState<string | null>(null)
+  const [codigo, setCodigo] = useState('')
 
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
@@ -212,7 +259,19 @@ export function LoginPage() {
     setIsLoading(true)
     setError('')
     try {
-      const data = await authApi.login(username, password)
+      let data: LoginResponse
+      if (reto) {
+        data = await authApi.loginConCodigo(reto, codigo)
+      } else {
+        const r = await authApi.login(username, password)
+        if (pideCodigo(r)) {
+          setReto(r.challenge)
+          setCodigo('')
+          setIsLoading(false)
+          return
+        }
+        data = r
+      }
       setAuth(data.user, data.access_token, data.organization)
       // Sin sucursal en la respuesta hay que limpiar la que haya quedado en
       // localStorage de una sesión anterior (ver authStore#setAuth).
@@ -228,8 +287,11 @@ export function LoginPage() {
         // con el Home del día; sin preset Atlas One → /hq/operations).
         else navigate('/')
       }, 750)
-    } catch {
-      setError('Usuario o contraseña incorrectos. Intenta de nuevo.')
+    } catch (err) {
+      const msg = mensajeDeAcceso(err)
+      setError(msg)
+      // Reto vencido: de vuelta a usuario y contraseña.
+      if (reto && msg.includes('venció')) { setReto(null); setCodigo('') }
       setIsLoading(false)
     }
   }
@@ -237,6 +299,8 @@ export function LoginPage() {
   const acceso: Acceso = {
     username, setUsername, password, setPassword, showPassword, setShowPassword,
     error, isLoading, isSuccess, handleSubmit,
+    reto, codigo, setCodigo,
+    cancelarReto: () => { setReto(null); setCodigo(''); setError('') },
   }
 
   const punteroFino = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches

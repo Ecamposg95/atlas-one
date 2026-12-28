@@ -1,3 +1,4 @@
+import { alCerrarSesionDeTienda } from './sesionTienda'
 import { create } from 'zustand'
 
 /**
@@ -30,3 +31,6 @@ export function repartoConVale(total: number, vale: ValeEnCobro | null): { aplic
   const aplica = vale ? centavos(Math.max(Math.min(vale.balance, total), 0)) : 0
   return { aplica, porCobrar: centavos(total - aplica) }
 }
+
+// Sesión de otra cajera/tienda en esta pestaña: empieza limpio (ver sesionTienda.ts).
+alCerrarSesionDeTienda(() => useValeStore.getState().quitar())

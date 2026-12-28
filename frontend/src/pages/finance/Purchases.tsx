@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { purchasesApi, type PurchaseOrder, type POStatus, type POStats, type POCreate } from '../../api/purchases'
+import { errorDetailText } from '../../utils/errorDetail'
 import { DaxCard } from '../../components/ui/DaxCard'
 import { Spinner } from '../../components/ui/Spinner'
 import { Badge } from '../../components/ui/Badge'
@@ -96,13 +97,24 @@ export function Purchases() {
     try { await handleStatusChange(po.id, 'CANCELLED') } finally { setCancelando(false) }
   }
 
+  const [recibiendo, setRecibiendo] = useState(false)
   const handleReceive = async (po: PurchaseOrder) => {
+    if (recibiendo) return
+    // Solo lo pendiente: una orden PARCIAL mandaba lo pedido completo y el
+    // backend la rechazaba siempre ("supera la pendiente").
+    const lines = (po.lines ?? [])
+      .map((l) => ({ line_id: l.id, qty_received: Number(l.qty_ordered) - Number(l.qty_received ?? 0) }))
+      .filter((l) => l.qty_received > 0)
+    if (!lines.length) { toast.warning('Esta orden ya no tiene nada pendiente de recibir'); return }
+    setRecibiendo(true)
     try {
-      const lines = (po.lines ?? []).map((l) => ({ line_id: l.id, qty_received: l.qty_ordered }))
       await purchasesApi.receive(po.id, lines)
       load(filterStatus)
       setSelected(null)
-    } catch { toast.error('Error al recibir la orden de compra') }
+    } catch (e: unknown) {
+      toast.error(errorDetailText((e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail,
+                                  'Error al recibir la orden de compra'))
+    } finally { setRecibiendo(false) }
   }
 
   const addItem = () => setPoItems((prev) => [...prev, { ...ITEM_VACIO }])
@@ -215,7 +227,7 @@ export function Purchases() {
               </button>
             )}
             {(selected.status === 'ORDERED' || selected.status === 'PARTIAL') && (
-              <button onClick={() => handleReceive(selected)} className="dax-btn-primary text-xs">
+              <button onClick={() => handleReceive(selected)} disabled={recibiendo} className="dax-btn-primary text-xs disabled:opacity-40">
                 <i className="fa-solid fa-box-open" /> Recibir mercancía
               </button>
             )}

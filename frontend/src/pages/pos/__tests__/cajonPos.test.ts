@@ -13,7 +13,7 @@ describe('el cajón en el POS', () => {
   })
 
   it('una venta sin red también lo abre: el agente es local', () => {
-    expect(pos).toMatch(/await enqueueSale\(payload\)[\s\S]{0,400}abrirCajonSinTicket\(payments\)/)
+    expect(pos).toMatch(/await enqueueSale\(payload, duenoActual\(\)\)[\s\S]{0,700}abrirCajonSinTicket\(payments\)/)
   })
 
   it('respeta el interruptor de la sucursal', () => {

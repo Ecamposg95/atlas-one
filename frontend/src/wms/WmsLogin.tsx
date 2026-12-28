@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { authApi } from '../api/auth'
+import { authApi, mensajeDeAcceso, pideCodigo } from '../api/auth'
 import { useAuthStore } from '../store/authStore'
 import { RUTA_INICIO_WMS } from './acceso'
 
@@ -23,11 +23,16 @@ export function WmsLogin() {
     setError('')
     try {
       const data = await authApi.login(usuario.trim(), clave)
+      if (pideCodigo(data)) {
+        setError('Esta cuenta usa verificación en dos pasos: entra desde Atlas ONE.')
+        setEntrando(false)
+        return
+      }
       setAuth(data.user, data.access_token, data.organization)
       setBranch(data.branch ?? null)
       navigate(RUTA_INICIO_WMS, { replace: true })
-    } catch {
-      setError('Usuario o contraseña incorrectos. Intenta de nuevo.')
+    } catch (err) {
+      setError(mensajeDeAcceso(err))
       setEntrando(false)
     }
   }

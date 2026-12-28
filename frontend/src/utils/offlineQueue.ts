@@ -32,11 +32,37 @@ export interface PendingSale {
   enqueued_at: number // epoch ms
   attempts: number
   last_error?: string
+  /** Quién la cobró. Solo esa sesión la reenvía: en una PC compartida, otra
+   *  cajera no debe registrarla en su turno ni en su sucursal. Las entradas
+   *  anteriores a 2026-12-15 no lo traen y las reenvía cualquiera (como antes). */
+  owner?: DuenoVenta
   /**
    * Cuándo el servidor la rechazó en definitiva (4xx que no se arregla solo).
    * No se reenvía sola: espera a que una persona la reintente o la quite.
    */
   rejected_at?: number
+}
+
+export interface DuenoVenta {
+  user_id: number
+  org_id: number | null
+  branch_id: number | null
+}
+
+/** Rechazos del cobro EN LÍNEA que no cambian al reintentar (el payload es el
+ *  problema): el POS suelta el `client_uuid` del carrito. Con cualquier otro
+ *  (401, 403, 408, 409, 429, 5xx) lo conserva, para que reintentar no cobre dos
+ *  veces. No decide qué pasa con la cola: eso es `flushPending`, que nunca borra. */
+const RECHAZO_DEFINITIVO = new Set([400, 404, 410, 422])
+
+export function esRechazoDefinitivo(status: number | undefined): boolean {
+  return status !== undefined && RECHAZO_DEFINITIVO.has(status)
+}
+
+function mismoDueno(a: DuenoVenta | undefined, b: DuenoVenta | undefined): boolean {
+  if (!a) return true
+  if (!b) return false
+  return a.user_id === b.user_id && a.org_id === b.org_id && a.branch_id === b.branch_id
 }
 
 /**
@@ -76,12 +102,13 @@ function uuid(): string {
   })
 }
 
-export async function enqueueSale(payload: unknown): Promise<PendingSale> {
+export async function enqueueSale(payload: unknown, owner?: DuenoVenta): Promise<PendingSale> {
   const entry: PendingSale = {
     id: uuid(),
     payload,
     enqueued_at: Date.now(),
     attempts: 0,
+    ...(owner ? { owner } : {}),
   }
   const db = await openDB()
   await new Promise<void>((resolve, reject) => {
@@ -202,9 +229,24 @@ export async function retryRejected(entry: PendingSale): Promise<void> {
  * - otro 4xx → se marca `rejected_at` y espera a una persona
  * - 5xx / error de red → keep
  * - edad < REPLAY_MIN_AGE_MS → skip (kept)
+ * - de otra sesión (`owner` distinto) → skip (kept): la reenvía su cajera
  */
-export async function flushPending(
+// Un solo reenvío a la vez: el temporizador, el evento `online` y el botón
+// «Reintentar» se encimaban.
+let enCurso: Promise<FlushResult> | null = null
+
+export function flushPending(
   poster: (payload: unknown) => Promise<unknown>,
+  owner?: DuenoVenta,
+): Promise<FlushResult> {
+  if (enCurso) return enCurso
+  enCurso = flushPendingSinCandado(poster, owner).finally(() => { enCurso = null })
+  return enCurso
+}
+
+async function flushPendingSinCandado(
+  poster: (payload: unknown) => Promise<unknown>,
+  owner?: DuenoVenta,
 ): Promise<FlushResult> {
   const result: FlushResult = { sent: 0, rejected: 0, kept: 0, rejectedMessages: [] }
   let pending: PendingSale[]
@@ -222,6 +264,11 @@ export async function flushPending(
     // Defensive: si la venta fue encolada hace <2min, deja que el POST online
     // que acaba de disparar el usuario (si lo hubo) termine primero.
     if (now - entry.enqueued_at < REPLAY_MIN_AGE_MS) {
+      result.kept++
+      continue
+    }
+    if (!mismoDueno(entry.owner, owner)) {
+      // De otra sesión: espera a que su cajera vuelva a entrar.
       result.kept++
       continue
     }

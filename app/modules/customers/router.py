@@ -425,6 +425,8 @@ def update_customer(
             # Update password if provided
             if customer_in.password:
                 user.password_hash = get_password_hash(customer_in.password)
+                from app.core.security.sesiones import cerrar_sesiones
+                cerrar_sesiones(user)
             # Alta vieja (o portal habilitado después): si el usuario del
             # portal quedó sin membresía, se la damos ahora. Solo para
             # usuarios CLIENTE: jamás se le agrega una organización a una

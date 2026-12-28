@@ -303,10 +303,12 @@ def receive_purchase_order(
     current_user: User = Depends(get_current_user),
 ):
     """Registra la recepción de mercancía, actualiza stock y costo promedio."""
+    # Candado sobre la orden: dos «Recibir» simultáneos (doble clic) leían la
+    # misma pendiente y sumaban el stock dos veces (auditoría 2026-12-15).
     po = db.query(PurchaseOrder).filter(
         PurchaseOrder.id == po_id,
         PurchaseOrder.organization_id == org_id,
-    ).first()
+    ).with_for_update().populate_existing().first()
     if not po:
         raise HTTPException(status_code=404, detail="Orden no encontrada.")
     if po.status == PurchaseOrderStatus.CANCELLED:

@@ -404,3 +404,10 @@
   .login-boton__palomita { stroke-dashoffset: 0; }
   .login.is-success .login-amanecer { opacity: 0; }
 }
+
+/* Segundo paso del login: volver a usuario y contraseña. */
+.login-volver {
+  align-self: center; background: none; border: 0; padding: 6px 8px;
+  font: inherit; font-size: 13px; color: var(--lg-tenue); cursor: pointer;
+}
+.login-volver:hover { text-decoration: underline; text-underline-offset: 3px; }

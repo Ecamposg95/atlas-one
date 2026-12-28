@@ -1,3 +1,4 @@
+import { alCerrarSesionDeTienda } from './sesionTienda'
 import { create } from 'zustand'
 
 import { organizationApi } from '../api/organization'
@@ -58,3 +59,6 @@ export const useCardSurchargeStore = create<CardSurchargeStore>((set, get) => ({
 
   reset: () => set({ pct: 0, loadedAt: null, loading: false }),
 }))
+
+// Sesión de otra cajera/tienda en esta pestaña: empieza limpio (ver sesionTienda.ts).
+alCerrarSesionDeTienda(() => useCardSurchargeStore.getState().reset())

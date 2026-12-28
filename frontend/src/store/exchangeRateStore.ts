@@ -1,3 +1,4 @@
+import { alCerrarSesionDeTienda } from './sesionTienda'
 import { create } from 'zustand'
 
 import { organizationApi, type ExchangeRateInfo } from '../api/organization'
@@ -55,3 +56,6 @@ export const useExchangeRateStore = create<ExchangeRateStore>((set, get) => ({
 
   reset: () => set({ rate: null, info: null, loadedAt: null, loading: false }),
 }))
+
+// Sesión de otra cajera/tienda en esta pestaña: empieza limpio (ver sesionTienda.ts).
+alCerrarSesionDeTienda(() => useExchangeRateStore.getState().reset())

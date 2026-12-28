@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import Optional
 import json as _json
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.core.database import get_db
 from app.models.organization import Organization
@@ -144,60 +144,34 @@ def scan_for_alerts(
     from sqlalchemy.exc import IntegrityError
     from app.models.platform import PlatformAlert
     from app.models.sales import SalesDocument
+    from app.services.metricas_plataforma import (
+        Periodo, filtros_venta, hoy_mx, neta_por_org, neta_por_org_y_dia,
+    )
 
     now = datetime.utcnow()
     # Align to the current hour so de-dup dedups per hourly scan.
     first_seen = now.replace(minute=0, second=0, microsecond=0)
 
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    yesterday_start = today_start - timedelta(days=1)
-    yesterday_end = today_start
-    last_30d_start = yesterday_start - timedelta(days=30)
-    last_24h_start = now - timedelta(days=1)
+    # Ventas con la regla de los reportes (metricas_plataforma): días de
+    # México, venta reconocida, neta de devoluciones.
+    ayer = hoy_mx() - timedelta(days=1)
+    p_ayer = Periodo(ayer, ayer)
+    p_base = Periodo(ayer - timedelta(days=30), ayer - timedelta(days=1))
 
-    # Baseline (avg / stddev) for each org over the last 30 days, grouped by day.
-    # We aggregate daily revenue per org for last 30 full days and compute
-    # mean + stddev in Python per row returned, but keep SQL to one aggregate
-    # query per metric (no per-org Python loop hitting the DB).
+    # 1) Venta neta diaria por organización, los 30 días antes de ayer.
+    daily_rows = [(o, d, v) for (o, d), v in neta_por_org_y_dia(db, p_base).items()]
 
-    # 1) Daily revenue per org for the last 30 days.
-    daily_rows = (
-        db.query(
-            SalesDocument.organization_id.label("org_id"),
-            sqlfunc.date(SalesDocument.created_at).label("day"),
-            sqlfunc.coalesce(sqlfunc.sum(SalesDocument.total_amount), 0).label("revenue"),
-        )
-        .filter(SalesDocument.created_at >= last_30d_start)
-        .filter(SalesDocument.created_at < yesterday_start)
-        .filter(SalesDocument.organization_id.isnot(None))
-        .group_by(SalesDocument.organization_id, sqlfunc.date(SalesDocument.created_at))
-        .all()
-    )
+    # 2) Venta neta de ayer por organización.
+    yesterday_map: dict[int, float] = {o: v[0] for o, v in neta_por_org(db, p_ayer).items() if o is not None}
 
-    # 2) Yesterday's revenue per org.
-    yesterday_rows = (
-        db.query(
-            SalesDocument.organization_id.label("org_id"),
-            sqlfunc.coalesce(sqlfunc.sum(SalesDocument.total_amount), 0).label("revenue"),
-        )
-        .filter(SalesDocument.created_at >= yesterday_start)
-        .filter(SalesDocument.created_at < yesterday_end)
-        .filter(SalesDocument.organization_id.isnot(None))
-        .group_by(SalesDocument.organization_id)
-        .all()
-    )
-
-    # 3) Last-24h revenue per org.
-    last24_rows = (
-        db.query(
-            SalesDocument.organization_id.label("org_id"),
-            sqlfunc.coalesce(sqlfunc.sum(SalesDocument.total_amount), 0).label("revenue"),
-        )
-        .filter(SalesDocument.created_at >= last_24h_start)
-        .filter(SalesDocument.organization_id.isnot(None))
-        .group_by(SalesDocument.organization_id)
-        .all()
-    )
+    # 3) Tickets de las últimas 24 h por organización.
+    last24_map: dict[int, int] = {
+        o: int(n or 0)
+        for o, n in db.query(SalesDocument.organization_id, sqlfunc.count(SalesDocument.id))
+        .filter(*filtros_venta(), SalesDocument.created_at >= datetime.now(timezone.utc) - timedelta(days=1))
+        .group_by(SalesDocument.organization_id).all()
+        if o is not None
+    }
 
     # 4) Active orgs list.
     active_orgs = db.query(Organization.id, Organization.name).filter(
@@ -212,24 +186,19 @@ def scan_for_alerts(
             continue
         baseline.setdefault(org_id, []).append(float(revenue or 0))
 
-    yesterday_map: dict[int, float] = {
-        row.org_id: float(row.revenue or 0) for row in yesterday_rows if row.org_id is not None
-    }
-    last24_map: dict[int, float] = {
-        row.org_id: float(row.revenue or 0) for row in last24_rows if row.org_id is not None
-    }
 
     created = 0
     skipped = 0
 
     def _try_insert(alert: "PlatformAlert") -> None:
         nonlocal created, skipped
+        # Savepoint: una alerta repetida (mismo org/tipo/hora) no deshace las
+        # que ya se insertaron en este mismo escaneo (antes: db.rollback()).
         try:
-            db.add(alert)
-            db.flush()
+            with db.begin_nested():
+                db.add(alert)
             created += 1
         except IntegrityError:
-            db.rollback()
             skipped += 1
 
     for org_id, org_name in active_ids.items():
@@ -266,8 +235,7 @@ def scan_for_alerts(
                 ))
 
         # --- no_sales_24h detection ---
-        last24_rev = last24_map.get(org_id, 0.0)
-        if mean > 0 and last24_rev == 0:
+        if mean > 0 and last24_map.get(org_id, 0) == 0:
             detail = _json.dumps({
                 "last_24h_revenue": 0,
                 "baseline_avg_30d": round(mean, 2),

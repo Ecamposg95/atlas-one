@@ -170,6 +170,13 @@ export const parkedTicketsApi = {
     })
     return data
   },
+  /** Agrega renglones a la cuenta en el servidor (fila bloqueada): no pisa
+   *  lo que otro mesero mandó mientras esta pantalla estaba abierta. */
+  appendItems: async (id: string, items: unknown[]): Promise<ParkedTicket> => {
+    const { data } = await client.patch<ParkedTicket>(`/sales/parked/${id}`, { append_items: items })
+    return data
+  },
+
 
   remove: async (id: string): Promise<void> => {
     await client.delete(`/sales/parked/${id}`)

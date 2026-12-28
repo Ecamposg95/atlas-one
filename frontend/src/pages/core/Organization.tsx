@@ -8,6 +8,8 @@ import { errorDetailText } from '../../utils/errorDetail'
 import { MasOpciones } from '../../components/ui/MasOpciones'
 import { ReglasCarga } from './ReglasCarga'
 import { useEnabledModulesStore, useModoBasico } from '../../store/enabledModulesStore'
+import { useCardSurchargeStore } from '../../store/cardSurchargeStore'
+import { useExchangeRateStore } from '../../store/exchangeRateStore'
 import { REJILLA_AJUSTES } from '../../utils/vistaDeConfiguracion'
 
 // Vista previa del renglón del ticket (panel de Empresa).
@@ -85,7 +87,10 @@ export function Organization({ seccion }: { seccion?: SeccionEmpresa } = {}) {
       const dias = orgForm.dias_ventas_caja
       const libre = orgForm.devolucion_libre_hasta
       // `perfil_ui` lo cambia solo la plataforma: no viaja en el PUT de tenant.
-      const { perfil_ui: _perfil, ...datos } = orgForm
+      // Las instrucciones de IA y las reglas de carga tienen su propio botón y
+      // no se copian a `orgForm`: mandarlas aquí las regresaba al valor con el
+      // que abrió la pantalla (auditoría 2026-12-15).
+      const { perfil_ui: _perfil, ai_instrucciones: _ia, reglas_carga: _reglas, ...datos } = orgForm as typeof orgForm & { ai_instrucciones?: unknown; reglas_carga?: unknown }
       const updated = await organizationApi.updateOrg({
         ...datos,
         usd_rate_margin: margen === '' || margen == null ? 0 : margen,
@@ -96,6 +101,11 @@ export function Organization({ seccion }: { seccion?: SeccionEmpresa } = {}) {
       setOrg(updated); setOrgForm(updated)
       // El conteo ciego viaja en /me/context: se relee para que esta sesión lo tome ya.
       void useEnabledModulesStore.getState().load()
+      // La comisión de tarjeta y el tipo de cambio que usa el POS de este equipo
+      // se cachean 30 min: sin forzarlos, el POS cobraba el % viejo y el backend
+      // rechazaba la venta con tarjeta.
+      void useCardSurchargeStore.getState().load(true)
+      void useExchangeRateStore.getState().load(true)
       await cargarFx()
     } catch (e: any) {
       // El 422 del PUT trae el motivo en español ("En modo manual hay que
@@ -152,7 +162,9 @@ export function Organization({ seccion }: { seccion?: SeccionEmpresa } = {}) {
       await client.delete('/organization/logo')
       setOrg(prev => prev ? { ...prev, logo_url: null } : prev)
       setOrgForm(prev => ({ ...prev, logo_url: null }))
-    } catch { /* ignore */ }
+    } catch (e: any) {
+      toast.error(errorDetailText(e?.response?.data?.detail, 'No se pudo quitar el logo'))
+    }
   }
 
   // `name` no se coacciona a null: un borrado momentáneo del campo (patrón

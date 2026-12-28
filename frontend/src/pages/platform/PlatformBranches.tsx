@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { usePeticionVigente } from '../../hooks/usePeticionVigente'
 import { useNavigate } from 'react-router-dom'
 import { platformApi, PlatformBranch, PlatformOrg, BranchDependencies } from '../../api/platform'
 import { toast } from '../../store/toastStore'
@@ -283,19 +284,23 @@ export function PlatformBranches() {
   const [deleting, setDeleting] = useState(false)
   const [forceDelete, setForceDelete] = useState(false)
 
+  // Cambiar el filtro a media carga: la respuesta vieja no pisa la nueva.
+  const nuevoTurno = usePeticionVigente()
   const load = async () => {
+    const vigente = nuevoTurno()
     setLoading(true)
     try {
       const [b, o] = await Promise.all([
         platformApi.getBranches(filterOrg ? Number(filterOrg) : undefined, { include_archived: showArchived }),
         platformApi.getOrgs({ include_archived: true }),
       ])
+      if (!vigente()) return
       setBranches(b)
       setOrgs(o)
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'No se pudieron cargar las sucursales')
+      if (vigente()) toast.error(err?.response?.data?.detail || 'No se pudieron cargar las sucursales')
     } finally {
-      setLoading(false)
+      if (vigente()) setLoading(false)
     }
   }
 

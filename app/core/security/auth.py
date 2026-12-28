@@ -52,6 +52,20 @@ async def get_current_user(
         raise credentials_exception
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Usuario inactivo")
+    # Un token de un solo uso (segundo paso del login) no abre sesión.
+    if payload.get("uso"):
+        raise credentials_exception
+    # Sesión cerrada desde que se emitió el token (ver app/core/security/sesiones.py).
+    try:
+        tv = int(payload.get("tv") or 0)
+    except (TypeError, ValueError):
+        raise credentials_exception
+    if tv != int(user.token_version or 0):
+        raise HTTPException(
+            status_code=401,
+            detail="Tu sesión se cerró. Vuelve a iniciar sesión.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     # Tienda suspendida: nadie de la tienda opera (app/services/suspension.py).
     from app.services.suspension import exigir_cuenta_activa

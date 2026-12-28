@@ -27,10 +27,11 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, case, distinct, func, nulls_last
 from sqlalchemy.orm import Session
 
+from app.services.cash_reconciliation import filtro_venta_reconocida
+from app.services.metricas_ventas import dia_mx
 from app.core.database import get_db
 from app.models import (
     Branch,
-    DocumentStatus,
     Organization,
     Payment,
     Product,
@@ -154,12 +155,15 @@ def _validate_branch_in_org(db: Session, branch_id: int, org_id: Optional[int]) 
 
 def _apply_doc_filters(query, start, end, org_id, branch_id, db):
     """Apply common time/org/branch/status filters on a query that already
-    has SalesDocument joined. Excludes CANCELLED + DRAFT."""
+    has SalesDocument joined.
+
+    Qué cuenta como venta: la regla de los reportes de la tienda
+    (`filtro_venta_reconocida`: cobrada o fiada a cliente). Antes se excluían
+    solo CANCELLED y DRAFT, así que cotizaciones y pedidos pendientes sumaban.
+    """
     query = query.filter(SalesDocument.created_at >= start)
     query = query.filter(SalesDocument.created_at <= end)
-    query = query.filter(
-        ~SalesDocument.status.in_([DocumentStatus.CANCELLED, DocumentStatus.DRAFT])
-    )
+    query = query.filter(filtro_venta_reconocida())
     if org_id is not None:
         query = query.filter(SalesDocument.organization_id == org_id)
     if branch_id is not None:
@@ -599,7 +603,7 @@ def _sellers_rows(db, s, e, org_id, branch_id) -> list[dict]:
     transactions = func.count(distinct(SalesDocument.id)).label("transactions")
     revenue = func.coalesce(func.sum(SalesDocument.total_amount), 0).label("revenue")
     active_days = func.count(
-        distinct(func.date(SalesDocument.created_at))
+        distinct(dia_mx(SalesDocument.created_at))
     ).label("active_days")
 
     q = (
@@ -1350,7 +1354,7 @@ def export_sellers_csv(
 
     transactions = func.count(distinct(SalesDocument.id)).label("transactions")
     revenue = func.coalesce(func.sum(SalesDocument.total_amount), 0).label("revenue")
-    active_days = func.count(distinct(func.date(SalesDocument.created_at))).label(
+    active_days = func.count(distinct(dia_mx(SalesDocument.created_at))).label(
         "active_days"
     )
     q = (

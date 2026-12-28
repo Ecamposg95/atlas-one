@@ -108,3 +108,26 @@ def test_second_comanda_accumulates_on_same_check(client, auth_cajero_a, branch_
     items = r.json()["cart_json"]["items"]
     assert len(items) == 2
     assert sum(i["subtotal"] for i in items) == 100.0
+
+
+def test_dos_meseros_no_se_borran_platillos(client, auth_cajero_a, branch_a, pos_module_enabled):
+    """Auditoría 2026-12-15: con `append_items` el servidor agrega a lo que ya
+    tiene la cuenta. Antes, el mesero con la pantalla abierta mandaba
+    [lo que vio + lo nuevo] y borraba lo que otro mesero había agregado."""
+    table = _setup_floor(client, auth_cajero_a, branch_a.id)
+    parked_id = client.post(f"/api/tables/{table['id']}/open", json={}, headers=auth_cajero_a).json()["current_ticket_id"]
+    url = f"/api/sales/parked/{parked_id}"
+    renglon = lambda n, p: {"product_id": n, "sku": n, "name": n, "price": p, "quantity": 1, "discount": 0, "subtotal": p}
+
+    # El mesero A abre la mesa (ve la cuenta vacía); B manda 2 cervezas.
+    assert client.patch(url, json={"append_items": [renglon("cerveza", 45.0), renglon("cerveza", 45.0)]},
+                        headers=auth_cajero_a).status_code == 200
+    # A, sin recargar, manda un flan: solo lo nuevo.
+    r = client.patch(url, json={"append_items": [renglon("flan", 50.0)]}, headers=auth_cajero_a)
+    assert r.status_code == 200, r.text
+    items = r.json()["cart_json"]["items"]
+    assert [i["name"] for i in items] == ["cerveza", "cerveza", "flan"]
+    assert sum(i["subtotal"] for i in items) == 140.0
+
+    # Sin nada que cambiar es 422.
+    assert client.patch(url, json={}, headers=auth_cajero_a).status_code == 422

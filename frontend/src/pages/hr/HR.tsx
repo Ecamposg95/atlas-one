@@ -18,7 +18,7 @@ const typeLabel = (t: string) =>
 const typeVariant = (t: string) =>
   (t === 'FULL_TIME' ? 'green' : t === 'CONTRACTOR' ? 'yellow' : t === 'PART_TIME' ? 'blue' : 'slate') as 'green' | 'yellow' | 'blue' | 'slate'
 const fechaIngreso = (e: Employee) =>
-  e.hire_date ? new Date(e.hire_date).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+  e.hire_date ? new Date(`${e.hire_date.slice(0, 10)}T12:00:00`).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
 
 interface EmpForm {
   first_name: string; last_name: string

@@ -92,6 +92,20 @@ TestSession = sessionmaker(autocommit=False, autoflush=False, bind=TEST_ENGINE)
 
 
 # ── App with overridden DB ───────────────────────────────────────────────────
+@pytest.fixture(autouse=True)
+def _freno_de_login_limpio():
+    """El freno de intentos de login vive en memoria del proceso: cada prueba
+    empieza sin fallos ajenos (TestClient siempre llega desde la misma IP)."""
+    from app.core.security import intentos_login
+    from app.routers.platform import stats as _stats_plataforma
+    intentos_login.reiniciar()
+    # La caché en proceso de las cifras de plataforma (60-600 s) tampoco cruza pruebas.
+    _stats_plataforma._cache.clear()
+    yield
+    intentos_login.reiniciar()
+    _stats_plataforma._cache.clear()
+
+
 @pytest.fixture(scope="session")
 def app():
     """Create FastAPI app with test DB override."""

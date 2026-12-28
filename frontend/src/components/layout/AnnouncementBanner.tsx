@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { todayStr } from '../../utils/dates'
 import { announcementsApi, type AnnouncementSeverity, type TenantAnnouncement } from '../../api/platform'
 
 const ORDEN: Record<AnnouncementSeverity, number> = {
@@ -18,7 +19,8 @@ const COLOR: Record<AnnouncementSeverity, { fondo: string; borde: string; icono:
 const CLAVE = 'atlas_ann_dismissed'
 
 function hoy(): string {
-  return new Date().toISOString().slice(0, 10)
+  // Día local: con toISOString el aviso descartado volvía a las 18:00 (medianoche UTC).
+  return todayStr()
 }
 
 function leerDescartados(): Record<string, string> {

@@ -115,13 +115,18 @@ export function ComandaOrder() {
       return
     }
     // 2) Cocina ya recibió. Limpiamos el draft de inmediato para NO volver a disparar los mismos platillos.
-    const merged = [...sent, ...toSend.map(({ p, qty }) => toCartItem(p, qty))]
+    const nuevos = toSend.map(({ p, qty }) => toCartItem(p, qty))
+    const merged = [...sent, ...nuevos]
     setSent(merged)
     setDraft({})
     setNoteOpen(null)
     // 3) Persistir en la cuenta. Si esto falla, la comida YA está en cocina: avisamos de forma accionable.
     try {
-      await parkedTicketsApi.update(ticketId, { items: merged })
+      // Solo lo nuevo: el servidor lo agrega a lo que ya tenga la cuenta (otro
+      // mesero pudo mandar algo mientras esta pantalla estaba abierta).
+      const cuenta = await parkedTicketsApi.appendItems(ticketId, nuevos)
+      const items = (cuenta?.cart_json as { items?: unknown[] } | undefined)?.items
+      if (Array.isArray(items)) setSent(items as typeof merged)
       toast.success('Comanda enviada a cocina')
     } catch (e: any) {
       toast.error('Se envió a cocina, pero no se pudo actualizar la cuenta. Avisa a caja para revisar el ticket.')

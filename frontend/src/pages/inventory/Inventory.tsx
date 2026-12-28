@@ -152,7 +152,13 @@ export function Inventory() {
   const sucursalAjuste = veCosto ? adjBranch : usuarioBranchId ? String(usuarioBranchId) : ''
 
   const handleAdjust = async () => {
-    if (!selected || !adjQty || !adjReason || !sucursalAjuste) return
+    if (!selected || !adjQty || !adjReason || !sucursalAjuste || adjSaving) return
+    // Granel: "2.5" o "2,5" kg ya no se trunca a 2 (antes parseInt).
+    const cantidadAjuste = Number(adjQty.trim().replace(',', '.'))
+    if (!Number.isFinite(cantidadAjuste) || cantidadAjuste === 0) {
+      toast.warning('Escribe una cantidad distinta de 0 (negativa para salida)')
+      return
+    }
     setAdjSaving(true)
     const variantId = selected.variant.id
     const sucursalId = Number(sucursalAjuste)
@@ -160,7 +166,7 @@ export function Inventory() {
     try {
       await inventoryApi.createAdjustment({
         variant_id: variantId,
-        quantity: parseInt(adjQty),
+        quantity: cantidadAjuste,
         branch_id: sucursalId,
         reason: adjReason,
       })

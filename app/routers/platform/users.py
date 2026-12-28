@@ -9,6 +9,7 @@ import json as _json
 from app.core.database import get_db
 from app.models.users import User, UserOrganization, PlatformRole, Role as AppRole
 from app.schemas.users import UserCreate, UserUpdate, UserRead as GlobalUserRead
+from app.core.security.sesiones import cerrar_sesiones
 from app.core.security import get_password_hash
 from app.modules.platform.dependencies import require_platform_admin
 
@@ -161,8 +162,12 @@ def update_global_user(user_id: int, user_in: UserUpdate, db: Session = Depends(
             raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 8 caracteres")
         db_user.password_hash = get_password_hash(update_data.pop("password"))
         cambios["password_changed"] = True
+        cerrar_sesiones(db_user)
     else:
         update_data.pop("password", None)
+
+    if update_data.get("is_active") is False and db_user.is_active:
+        cerrar_sesiones(db_user)
 
     for field, value in update_data.items():
         if field in ("organization_id", "platform_role", "password_hash"):
@@ -265,6 +270,7 @@ def delete_global_user(
 
     if not force:
         user.is_active = False
+        cerrar_sesiones(user)
         _audit(db, current_user.id, "DELETE_USER", "USER", user_id,
                _json.dumps({"username": user.username, "action": "soft_delete"}))
         db.commit()
@@ -337,6 +343,7 @@ def reset_user_password(
     import secrets
     new_pwd = body.new_password or secrets.token_urlsafe(12)
     user.password_hash = get_password_hash(new_pwd)
+    cerrar_sesiones(user)
     write_audit(db, actor_user_id=current_user.id, action="RESET_PASSWORD",
                 entity_type="USER", entity_id=str(user.id))
     db.commit()
@@ -367,3 +374,59 @@ def change_user_role(
                 meta={"from": old_role, "to": body.role})
     db.commit()
     return {"id": user.id, "role": body.role}
+
+
+# --- 13. SESIONES Y VERIFICACIÓN EN DOS PASOS (fase 3, 2026-12-15) ---
+
+@router.post("/users/{user_id}/revoke-sessions")
+def revoke_user_sessions(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_platform_admin),
+):
+    """Cierra todas las sesiones abiertas del usuario (equipo perdido, salida)."""
+    from app.services.audit_service import write_audit
+    if current_user.platform_role != PlatformRole.SUPERADMIN:
+        raise HTTPException(403, "Solo SUPERADMIN puede cerrar sesiones de otros")
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(404, "Usuario no encontrado")
+    cerrar_sesiones(user)
+    write_audit(db, actor_user_id=current_user.id, action="REVOKE_SESSIONS",
+                entity_type="USER", entity_id=str(user.id),
+                meta={"username": user.username})
+    db.commit()
+    return {"id": user.id, "message": f"Se cerraron las sesiones de {user.username}."}
+
+
+@router.post("/users/{user_id}/reset-2fa")
+def reset_user_2fa(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_platform_admin),
+):
+    """Quita la verificación en dos pasos de alguien que perdió su teléfono.
+
+    También cierra sus sesiones: quien tenga el teléfono perdido no conserva nada.
+    Nadie se la quita a sí mismo por aquí (para eso está /auth/2fa/desactivar,
+    que pide un código).
+    """
+    from app.services.audit_service import write_audit
+    if current_user.platform_role != PlatformRole.SUPERADMIN:
+        raise HTTPException(403, "Solo SUPERADMIN puede quitar la verificación en dos pasos")
+    if user_id == current_user.id:
+        raise HTTPException(409, "Para quitar la tuya usa «Mi seguridad»: pide un código de tu app.")
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(404, "Usuario no encontrado")
+    if not user.totp_activo and not user.totp_secret:
+        raise HTTPException(409, f"{user.username} no tiene verificación en dos pasos.")
+    user.totp_activo = False
+    user.totp_secret = None
+    user.totp_ultimo_paso = None
+    cerrar_sesiones(user)
+    write_audit(db, actor_user_id=current_user.id, action="RESET_2FA",
+                entity_type="USER", entity_id=str(user.id),
+                meta={"username": user.username})
+    db.commit()
+    return {"id": user.id, "message": f"Se quitó la verificación en dos pasos de {user.username}."}

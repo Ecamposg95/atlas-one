@@ -57,7 +57,7 @@ describe('Consultar: buscador de precios y escáner en una pantalla', () => {
     render(<StoreScanner />)
     teclear('playera')
     fireEvent.click(await screen.findByText('Existencia: 4', {}, { timeout: 2000 }))
-    await waitFor(() => expect(api.getById).toHaveBeenCalledWith('p-1'))
+    await waitFor(() => expect(api.getById.mock.calls[0]?.[0]).toBe('p-1'))
     expect((await screen.findAllByText(/Guardar/)).length).toBeGreaterThan(0)
   })
 

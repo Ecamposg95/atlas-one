@@ -71,6 +71,8 @@ class UserRead(UserBase):
     branch_name: Optional[str] = None
     # Derivado de User.reprint_pin_hash: nunca se expone el hash ni el PIN.
     has_reprint_pin: bool = False
+    # Si tiene verificación en dos pasos activa (el secreto nunca sale).
+    totp_activo: bool = False
 
     class Config:
         from_attributes = True

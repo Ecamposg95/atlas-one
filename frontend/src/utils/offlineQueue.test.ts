@@ -162,4 +162,34 @@ describe('flushPending', () => {
     expect((await flushPending(async () => ({}))).sent).toBe(1)
     expect(filas.size).toBe(0)
   })
+
+  it('la venta de otra cajera espera a su dueña; la de antes de 2026-12-15 (sin dueña) la reenvía cualquiera', async () => {
+    const ana = { user_id: 1, org_id: 1, branch_id: 1 }
+    const beto = { user_id: 2, org_id: 1, branch_id: 1 }
+    encolar('de-ana', { owner: ana }); encolar('sin-duena')
+    const enviadas: unknown[] = []
+    const poster = async (p: unknown) => { enviadas.push((p as any).client_uuid) }
+    expect(await flushPending(poster, beto)).toMatchObject({ sent: 1, kept: 1, rejected: 0 })
+    expect(enviadas).toEqual(['sin-duena'])
+    expect(filas.has('de-ana')).toBe(true)
+    expect((await flushPending(poster, ana)).sent).toBe(1)
+    expect(filas.size).toBe(0)
+  })
+
+  it('dos reenvíos a la vez son uno solo: no manda la misma venta dos veces', async () => {
+    encolar('a')
+    const poster = vi.fn(async () => ({}))
+    const [r1, r2] = await Promise.all([flushPending(poster), flushPending(poster)])
+    expect(poster).toHaveBeenCalledTimes(1)
+    expect(r1).toBe(r2)
+  })
+})
+
+describe('esRechazoDefinitivo (qué rechazos borran una venta encolada)', () => {
+  it('solo los que no cambian al reintentar', async () => {
+    const { esRechazoDefinitivo } = await import('./offlineQueue')
+    for (const s of [400, 404, 410, 422]) expect(esRechazoDefinitivo(s)).toBe(true)
+    // 401 token vencido, 403, 408, 409 caja cerrada, 429 y 5xx: la venta se conserva.
+    for (const s of [401, 403, 408, 409, 429, 500, 502, 504, undefined]) expect(esRechazoDefinitivo(s)).toBe(false)
+  })
 })

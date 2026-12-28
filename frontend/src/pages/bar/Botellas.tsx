@@ -14,11 +14,22 @@ function volColor(pct: number): string {
   return '#FFA14A'                   // violeta claro (legible en oscuro)
 }
 
+/** Lee mililitros de un prompt. Cancelar o dejarlo vacío es null (antes
+ *  `Number(null)` daba 0 y «Ajustar» vaciaba la botella). Acepta coma decimal. */
+export function mlDePrompt(pregunta: string, sugerido: string): number | null {
+  const crudo = prompt(pregunta, sugerido)
+  if (crudo === null || crudo.trim() === '') return null
+  const n = Number(crudo.trim().replace(',', '.'))
+  if (!Number.isFinite(n)) { toast.error('Escribe una cantidad en mililitros'); return null }
+  return n
+}
+
 export function Botellas() {
   const { branch } = useAuthStore()
   const [bottles, setBottles] = useState<BarBottle[]>([])
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState<number | null>(null)
+  // Un candado por botella: al terminar la A no se destraba la B que sigue en vuelo.
+  const [ocupadas, setOcupadas] = useState<Set<number>>(new Set())
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ name: '', full_volume_ml: 750, pour_size_ml: 45 })
 
@@ -32,14 +43,15 @@ export function Botellas() {
   useEffect(load, [branch?.id])
 
   const act = async (id: number, fn: () => Promise<BarBottle>) => {
-    setBusy(id)
+    if (ocupadas.has(id)) return
+    setOcupadas((s) => new Set(s).add(id))
     try {
       const updated = await fn()
       setBottles((bs) => bs.map((b) => (b.id === id ? updated : b)))
     } catch {
       toast.error('Acción no disponible')
     } finally {
-      setBusy(null)
+      setOcupadas((s) => { const n = new Set(s); n.delete(id); return n })
     }
   }
 
@@ -139,18 +151,18 @@ export function Botellas() {
                     {Math.round(Number(b.remaining_ml))} / {Math.round(Number(b.full_volume_ml))} ml · servida {Math.round(Number(b.pour_size_ml))} ml
                   </p>
                   <div className="flex gap-2 mt-auto">
-                    <button disabled={busy === b.id || empty} onClick={() => act(b.id, () => barApi.pour(b.id, {}))}
+                    <button disabled={ocupadas.has(b.id) || empty} onClick={() => act(b.id, () => barApi.pour(b.id, {}))}
                       className="flex-1 rounded-lg py-2 text-xs font-bold text-white disabled:opacity-40 transition-opacity hover:opacity-90"
                       style={{ background: ACCENT }}>
                       Servir
                     </button>
-                    <button disabled={busy === b.id}
-                      onClick={() => { const ml = Number(prompt('Merma (ml):', '30')); if (ml > 0) act(b.id, () => barApi.waste(b.id, { ml })) }}
+                    <button disabled={ocupadas.has(b.id)}
+                      onClick={() => { const ml = mlDePrompt('Merma (ml):', '30'); if (ml !== null && ml > 0) act(b.id, () => barApi.waste(b.id, { ml })) }}
                       className="flex-1 rounded-lg py-2 text-xs font-bold bg-slate-700 text-slate-200 hover:bg-slate-600 disabled:opacity-40 transition-colors">
                       Merma
                     </button>
-                    <button disabled={busy === b.id} title="Ajustar por conteo"
-                      onClick={() => { const ml = Number(prompt('Restante real (ml):', String(Math.round(Number(b.remaining_ml))))); if (ml >= 0) act(b.id, () => barApi.refill(b.id, ml)) }}
+                    <button disabled={ocupadas.has(b.id)} title="Ajustar por conteo"
+                      onClick={() => { const ml = mlDePrompt('Restante real (ml):', String(Math.round(Number(b.remaining_ml)))); if (ml !== null && ml >= 0) act(b.id, () => barApi.refill(b.id, ml)) }}
                       className="flex-1 rounded-lg py-2 text-xs font-bold bg-slate-700 text-slate-200 hover:bg-slate-600 disabled:opacity-40 transition-colors">
                       Ajustar
                     </button>

@@ -15,6 +15,7 @@ from app.models import User
 from app.models.organization import Organization, Branch
 from app.models.users import UserOrganization
 from app.schemas.users import UserCreate, UserRead, UserUpdate
+from app.core.security.sesiones import cerrar_sesiones
 from app.core.security import get_current_user, get_password_hash
 from app.core.security.guards import require_admin_or_owner
 from app.core.tenant_context import get_current_active_organization
@@ -301,6 +302,8 @@ def update_user(
         password_raw = update_data.pop('password')
         if password_raw:
             user_db.password_hash = get_password_hash(password_raw)
+            # Contraseña nueva = las sesiones abiertas con la vieja se cierran.
+            cerrar_sesiones(user_db)
 
     # El PIN de reimpresión nunca pasa por el setattr genérico de abajo: el
     # modelo no tiene atributo `reprint_pin` (solo el hash), así que un setattr
@@ -330,6 +333,9 @@ def update_user(
         ).first()
         if not br:
             raise HTTPException(status_code=400, detail="La sucursal no pertenece a la organización activa")
+
+    if update_data.get("is_active") is False and user_db.is_active:
+        cerrar_sesiones(user_db)
 
     for field, value in update_data.items():
         if hasattr(user_db, field):
@@ -366,6 +372,7 @@ def delete_user(
         raise HTTPException(status_code=400, detail="Este usuario ya estaba desactivado")
 
     user_db.is_active = False
+    cerrar_sesiones(user_db)
 
     db.commit()
     db.refresh(user_db)

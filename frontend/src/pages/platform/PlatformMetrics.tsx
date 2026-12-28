@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, lazy, Suspense } from 'react'
+import { usePeticionVigente } from '../../hooks/usePeticionVigente'
 import { useNavigate } from 'react-router-dom'
 import { Chart as ChartJS, ArcElement, Tooltip } from 'chart.js'
 import { Doughnut } from 'react-chartjs-2'
@@ -239,8 +240,12 @@ export function PlatformMetrics() {
   const [advLoading, setAdvLoading] = useState(false)
   const [advFetched, setAdvFetched] = useState(false)
 
+  // Cambiar de rango a media carga: la respuesta del rango viejo no pisa la nueva.
+  const nuevoTurno = usePeticionVigente()
+
   const loadPhase1 = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = opts?.silent ?? false
+    const vigente = nuevoTurno()
     if (!silent) setLoading(true)
     else setRefreshing(true)
     try {
@@ -255,6 +260,7 @@ export function PlatformMetrics() {
         platformApi.branchComparison(5, range),
         platformApi.activityHeatmap(range),
       ])
+      if (!vigente()) return
       const pick = <T,>(idx: number, fallback: T): T => {
         const r = results[idx]
         return r.status === 'fulfilled' ? (r.value as T) : fallback
@@ -277,10 +283,12 @@ export function PlatformMetrics() {
         toast.success('Métricas actualizadas')
       }
     } finally {
-      setLoading(false)
-      setRefreshing(false)
+      if (vigente()) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
-  }, [range])
+  }, [range, nuevoTurno])
 
   useEffect(() => { if (mode === 'global') loadPhase1() }, [loadPhase1, mode])
 
@@ -500,14 +508,7 @@ export function PlatformMetrics() {
       <section>
         <Card title="MÉTODOS DE PAGO" subtitle={`Mix cross-tenant · ${range}`}>
           {paymentMethods && paymentMethods.items.length > 0 ? (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'minmax(260px, 320px) 1fr',
-                gap: 32,
-                alignItems: 'center',
-              }}
-            >
+            <div className="p-dividido" style={{ gap: 32, alignItems: 'center' }}>
               <div style={{ width: '100%', height: 280 }}>
                 <Doughnut
                   data={{

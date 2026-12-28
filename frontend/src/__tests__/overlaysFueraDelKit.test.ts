@@ -32,7 +32,6 @@ const CONOCIDOS: Record<string, number> = {
   '/components/pos/modals/MixedPaymentModal.tsx': 1,
   '/components/pos/modals/ReprintPinModal.tsx': 1,
   '/components/pos/modals/ReturnModal.tsx': 1,
-  '/components/pos/modals/SaleSuccessModal.tsx': 1,
   '/components/pos/modals/SessionModal.tsx': 1,
   '/components/pos/modals/TransferPaymentModal.tsx': 1,
   '/components/pos/modals/VariantPickerModal.tsx': 1,
