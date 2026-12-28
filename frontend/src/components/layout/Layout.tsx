@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { ImpersonationBanner } from './ImpersonationBanner'
 import { AnnouncementBanner } from './AnnouncementBanner'
+import { AvisoCobro } from './AvisoCobro'
 import { ForeignSessionBanner } from './ForeignSessionBanner'
 import { Toaster } from '../ui/Toast'
 import { useIsMobile } from '../../hooks/useIsMobile'
@@ -87,6 +88,7 @@ export function Layout() {
         <ForeignSessionBanner />
         <ImpersonationBanner />
         <AnnouncementBanner />
+        <AvisoCobro />
         {/* ── Barra del teléfono ── */}
         {/* En escritorio no hay barra superior: el título ya lo trae cada
             pantalla, y el botón de contraer, el cambio de sucursal, el usuario

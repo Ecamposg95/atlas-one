@@ -7,6 +7,11 @@ export const CARD_SECONDARY_MAX = 3
  * La columna `key === 'actions'` (si existe) se separa como `actions` y
  * se excluye de `secondary`, para que no desaparezca en tablas sin
  * `onRowClick` (Organizaciones, Usuarios, API keys).
+ *
+ * Una columna con `enTarjeta: true` entra siempre, aunque venga después de
+ * la cuarta: el estado (activo, suspendida, saldo vencido) es justo lo que
+ * hace falta ver en el teléfono para encender o apagar una cuenta. Las
+ * demás rellenan hasta `max`, y todas conservan el orden de la tabla.
  */
 export function cardColumns<T>(
   columns: DataTableColumn<T>[],
@@ -15,7 +20,10 @@ export function cardColumns<T>(
   if (columns.length === 0) throw new Error('DataTable sin columnas')
   const primary = columns[0]
   const actions = columns.find((c) => c.key === 'actions')
-  const secondary = columns.slice(1).filter((c) => c.key !== 'actions').slice(0, max)
+  const candidatas = columns.slice(1).filter((c) => c.key !== 'actions')
+  const libres = Math.max(0, max - candidatas.filter((c) => c.enTarjeta).length)
+  let usadas = 0
+  const secondary = candidatas.filter((c) => c.enTarjeta || usadas++ < libres)
   return { primary, secondary, actions }
 }
 

@@ -36,7 +36,7 @@ export function PlatformPageShell({
           </p>
           <h1 style={{
             fontFamily: 'var(--font-display)',
-            fontSize: 30,
+            fontSize: 'clamp(22px, 6vw, 30px)',
             letterSpacing: '-0.025em',
             fontWeight: 600,
             color: 'var(--p-text)',
@@ -46,13 +46,15 @@ export function PlatformPageShell({
             {title}
           </h1>
         </div>
-        {actions && <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>{actions}</div>}
+        {actions && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>{actions}</div>}
       </div>
       {kpis && (
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: 14,
+          // 150 y no 180: en un teléfono de 390 caben dos por renglón y la lista
+          // no queda una pantalla entera más abajo.
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: 12,
           marginBottom: '1.5rem',
         }}>
           {kpis}

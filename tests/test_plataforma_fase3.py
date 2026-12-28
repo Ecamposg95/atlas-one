@@ -64,6 +64,33 @@ def test_la_ventana_caduca():
         "10.0.0.9", "pepa", ahora=t0 + intentos_login.VENTANA_SEG + 10) == 0
 
 
+def _equipo(ip):
+    return type("R", (), {"client": type("C", (), {"host": ip})()})
+
+
+def test_un_equipo_de_fuera_probando_muchos_usuarios_se_frena():
+    intentos_login.reiniciar()
+    R = _equipo("201.150.3.7")
+    for i in range(intentos_login.LIMITE_IP):
+        intentos_login.registrar_fallo(R, f"usuario{i}", ahora=1000.0 + i)
+    assert intentos_login.segundos_de_espera("201.150.3.7", "otra", ahora=1100.0) > 0
+    intentos_login.reiniciar()
+
+
+def test_wms_y_crm_no_se_frenan_entre_si_por_compartir_la_red_del_servidor():
+    """Entran por su gente desde su contenedor: los fallos de una bodega no
+    dejan fuera a las demás, pero quien se equivoca sí espera."""
+    intentos_login.reiniciar()
+    R = _equipo("172.18.0.7")
+    for i in range(intentos_login.LIMITE_IP * 2):
+        intentos_login.registrar_fallo(R, f"bodeguero{i}", ahora=1000.0 + i)
+    assert intentos_login.segundos_de_espera("172.18.0.7", "otra", ahora=1100.0) == 0
+    for i in range(intentos_login.LIMITE_IP_USUARIO):
+        intentos_login.registrar_fallo(R, "pepa", ahora=1100.0 + i)
+    assert intentos_login.segundos_de_espera("172.18.0.7", "pepa", ahora=1110.0) > 0
+    intentos_login.reiniciar()
+
+
 # ── Sesiones ─────────────────────────────────────────────────────────────────
 def test_token_viejo_sin_tv_sigue_valiendo(client, cajero_a):
     viejo = create_access_token({"sub": cajero_a.username})

@@ -86,6 +86,7 @@ class SuscripcionRead(BaseModel):
     proxima_renovacion: date
     estado: str            # calculado al momento de leer
     estado_manual: bool    # suspendida o cortesia: puesto a mano
+    prorroga_hasta: Optional[date] = None
     notas: Optional[str] = None
     rfc: Optional[str] = None
     razon_social: Optional[str] = None

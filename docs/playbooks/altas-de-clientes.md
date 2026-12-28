@@ -109,6 +109,50 @@ python scripts/onboard_org.py --name "<Nombre>" --industry ATLAS_POS --admin <us
 - **`variant_name` NULL tumba el cobro**: los importadores ponen "Estándar" si no hay color/talla.
 - `SessionLocal` usa `autoflush=False`: hacer `db.flush()` antes de consultar lo recién agregado.
 
+### 5.1 Registrar una bodega en una tienda que ya opera
+
+Hecho el 2026-12-15 para Eleven Fashion («Bodega Caridad Ropa», sucursal 56).
+
+- Es una sucursal con `branch_type = WAREHOUSE`: `POST /api/branches/` la fuerza a
+  `can_sell=False`, no aparece en el POS y **no cuenta para el tope de sucursales del plan**.
+- Con `inherit_catalog: true` nace con una fila de existencia (en 0) y un estado por sucursal
+  (apagado en POS) por cada variante viva de la organización, así recibe traspasos y conteos
+  desde el primer día. Sin eso queda vacía y los productos entran conforme lleguen.
+- Queda sin usuarios: hay que asignarle a quien la vaya a operar (rol `BODEGUERO`).
+- Por la pantalla (Sucursales) queda en la bitácora a nombre de quien la crea. Si se llama
+  `create_branch` directo en el contenedor (como se hizo esa vez) **no queda autor**; anótalo.
+
+### 5.2 Alta de mercancía a mano con dos precios (boutique y Tepito)
+
+Atlas ONE ya resuelve «un producto, dos precios» sin nada nuevo:
+
+- **Precio de boutique** = `product_variants.price` (el precio base).
+- **Precio de la otra plaza** = `product_branch_status.price_override` de cada sucursal que
+  lo cobra. `create_sale` cobra el `price_override` de la sucursal si existe; la cajera no elige.
+- La bodega no vende: ahí el precio no se cobra. Los dos precios aplican cuando la mercancía
+  se traspasa a una tienda, así que el precio propio se pone en las tiendas, no en la bodega.
+
+Trampas vistas en la carga del 2026-12-15/17 (33 variantes de 8 productos para Eleven):
+
+- **Las tallas hermanas no heredan el precio de sucursal.** `crear_variantes` copia el estado
+  por sucursal de la principal pero deja `price_override` en NULL: una talla agregada después
+  cobra el precio de boutique en la tienda de Tepito. Tras agregar tallas o colores, volver a
+  fijar el precio con `precio_sucursal.fijar_precio_de_sucursal` sobre **todas** las variantes
+  del producto y verificar. Pasa igual desde la pantalla. Defecto abierto.
+- **El SKU sugerido recorta el modelo a 3 caracteres**: `93336A` y `93335A` dan el mismo
+  `GUC-PLAY-933-…`. Con modelos numéricos del proveedor, usar el número completo en el SKU.
+- **La etiqueta del proveedor no sirve de código de barras** cuando repite el mismo código en
+  todas las tallas y colores (p. ej. `PRD7306`): no distingue la pieza. Dejar `barcode` vacío
+  (Atlas ONE asigna un EAN-13 interno por variante) y reetiquetar.
+- **`target_branch_ids` se suma a la sucursal del usuario** que da de alta
+  (`resolver_sucursales_destino`): con un admin que pertenece a una tienda, el producto queda
+  habilitado también ahí aunque no se haya pedido.
+- **No adivinar marca, prenda ni precio a partir de la etiqueta.** Una etiqueta «D2» se
+  registró como Dsquared2 y era Gucci (colaboración); hubo que corregir marca y SKU. Si la
+  bolsa no deja ver la prenda, se pregunta. Para el precio, proponer el que ya tiene la misma
+  marca y prenda en la tienda y pedir confirmación.
+- La existencia inicial se pide por talla y color; sin el dato, nace en 0 (en 0 no se vende).
+
 ## 6. Impresora y agente
 
 - `branches.printer_name` = el nombre de la cola o impresora en la PC de la tienda.

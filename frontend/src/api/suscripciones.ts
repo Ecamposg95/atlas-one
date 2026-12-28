@@ -163,9 +163,64 @@ export function fechaCorta(iso: string | null | undefined): string {
   return `${d} ${meses[m - 1]} ${a}`
 }
 
+/** Franja de cobro de la tienda (`components/layout/AvisoCobro.tsx`). */
+export interface AvisoCobro {
+  nivel: 'por_vencer' | 'vencida' | null
+  mensaje: string | null
+  vence_el: string | null
+  suspende_el: string | null
+  dias_atraso: number
+}
+
+export type SituacionCorte = 'en_gracia' | 'en_prorroga' | 'por_suspender' | 'suspendida'
+export interface FilaCorte {
+  organization_id: number
+  organizacion: string
+  situacion: SituacionCorte
+  dias_atraso: number
+  vencido_desde: string | null
+  suspende_el: string | null
+  saldo_vencido: string
+  motivo_sugerido: string | null
+  suspension_origen: string | null
+  /** Hasta este día (inclusive) plataforma le dio para pagar. */
+  prorroga_hasta?: string | null
+}
+export interface GrupoCobranza { tiendas: number; monto: string }
+/** Cobranza de un vistazo (fase 4). */
+export interface ResumenCobranza {
+  vence_esta_semana: GrupoCobranza
+  vencido: GrupoCobranza
+  suspendidas: GrupoCobranza
+  cobrado_este_mes: string
+  por_suspender: number
+  /** Tiendas a las que mañana ya procede suspender. */
+  proceden_manana: number
+}
+export interface ProximoVencimiento { organization_id: number; organizacion: string; vence_el: string; importe: string }
+/** Corte por adeudo: la regla vigente y quién está en gracia, por suspender o suspendida. */
+export interface TableroCorte {
+  dias_de_gracia: number
+  suspension_automatica: boolean
+  max_dias_prorroga?: number
+  resumen?: ResumenCobranza
+  por_vencer?: ProximoVencimiento[]
+  items: FilaCorte[]
+}
+export interface ResultadoRevision extends TableroCorte {
+  cargos_generados: number
+  suspendidas: number
+  por_suspender: number
+  en_gracia: number
+  en_prorroga?: number
+  avisos?: number
+}
+
 export const suscripcionesApi = {
   /** La tienda: su plan, uso e historial (solo administrador y dueño). */
   mia: () => client.get<MiSuscripcion>('/suscripcion/mia').then((r) => r.data),
+  /** Aviso de cobro para la franja superior (cualquier rol). */
+  aviso: () => client.get<AvisoCobro>('/suscripcion/aviso').then((r) => r.data),
 
   // ── Plataforma ──
   listar: (params?: { estado?: EstadoSuscripcion; q?: string }) =>
@@ -178,6 +233,14 @@ export const suscripcionesApi = {
     client.post<{ creado: boolean; cargo: Cargo }>(`/platform/organizations/${orgId}/suscripcion/cargos`, datos).then((r) => r.data),
   registrarPago: (cargoId: number, datos: PagoEntrada) =>
     client.post<SuscripcionDetalle>(`/platform/suscripciones/cargos/${cargoId}/pagos`, datos).then((r) => r.data),
+  corte: () => client.get<TableroCorte>('/platform/suscripciones/corte').then((r) => r.data),
+  revisarCorte: () => client.post<ResultadoRevision>('/platform/suscripciones/corte/revisar').then((r) => r.data),
+  suspenderPorAdeudo: (orgId: number) =>
+    client.post(`/platform/organizations/${orgId}/suspender-por-adeudo`).then((r) => r.data),
+  /** Da hasta `hasta` (AAAA-MM-DD) para pagar; `null` quita la prórroga. */
+  darProrroga: (orgId: number, hasta: string | null) =>
+    client.put<{ status: string; situacion: string; prorroga_hasta: string | null; suspende_el: string | null }>(
+      `/platform/organizations/${orgId}/suscripcion/prorroga`, { hasta }).then((r) => r.data),
   cancelarCargo: (cargoId: number, motivo?: string) =>
     client.post<SuscripcionDetalle>(`/platform/suscripciones/cargos/${cargoId}/cancelar`, { motivo }).then((r) => r.data),
 }

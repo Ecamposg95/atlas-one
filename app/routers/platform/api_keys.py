@@ -8,7 +8,7 @@ import json as _json
 from datetime import datetime, timezone
 
 from app.core.database import get_db
-from app.core.security.channel_keys import CHANNEL_SCOPES
+from app.core.security.channel_keys import ALL_SCOPES
 from app.models.organization import Organization
 from app.models.users import User
 from app.modules.platform.dependencies import require_platform_admin, require_superadmin
@@ -23,9 +23,9 @@ router = APIRouter()
 # + prefijo para display. Revoke = soft; Delete = hard (superadmin).
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Los scopes de la llave son los del canal "Tienda en línea" (los viejos
-# read:all/write:* eran informativos y nadie los leía).
-_ALLOWED_SCOPES = set(CHANNEL_SCOPES)
+# Los scopes de la llave son los del canal "Tienda en línea" y los de la API
+# del agente (los viejos read:all/write:* eran informativos y nadie los leía).
+_ALLOWED_SCOPES = set(ALL_SCOPES)
 
 
 class ApiKeyCreate(BaseModel):

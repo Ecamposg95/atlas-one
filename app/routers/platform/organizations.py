@@ -3,8 +3,10 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 import json as _json
+
+from pydantic import BaseModel, Field
 
 from app.core.database import get_db
 from app.models.organization import Organization
@@ -290,23 +292,45 @@ def unarchive_organization(org_id: int, db: Session = Depends(get_db), current_u
     db.commit()
     return {"message": "Organization restored", "is_active": True, "status": "ACTIVE"}
 
+class SuspensionIn(BaseModel):
+    # Lo ve la tienda en su pantalla «Cuenta suspendida».
+    motivo: Optional[str] = Field(None, max_length=300)
+
+
 @router.post("/organizations/{org_id}/suspend")
-def suspend_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
+def suspend_organization(
+    org_id: int,
+    datos: Optional[SuspensionIn] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_superadmin),
+):
+    """Suspende la tienda completa: desde este momento nadie de la tienda
+    puede operar (app/services/suspension.py). El personal de plataforma sí."""
+    from app.services import suspension
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
-    org.status = "SUSPENDED"
+    if not org.is_active:
+        raise HTTPException(status_code=409, detail="La organización está archivada; restáurala antes de suspenderla.")
+    # Si la tienda debe la mensualidad, la suspensión es "por adeudo": se
+    # reactiva sola cuando se registre el pago que la pone al corriente.
+    from app.modules.suscripciones import corte
+    fila = corte.fila_de(db, org)
+    origen = suspension.ORIGEN_ADEUDO if fila is not None and fila.vencido_desde else suspension.ORIGEN_MANUAL
+    suspension.suspender(org, datos.motivo if datos else None, origen=origen)
     _audit(db, current_user.id, "SUSPEND_ORGANIZATION", "ORGANIZATION", org_id,
-           _json.dumps({"name": org.name}))
+           _json.dumps({"name": org.name, "motivo": org.suspension_motivo, "origen": origen}))
     db.commit()
-    return {"message": "Organization suspended", "status": org.status}
+    return {"message": "Organization suspended", "status": org.status,
+            "suspension_motivo": org.suspension_motivo, "suspension_origen": org.suspension_origen}
 
 @router.post("/organizations/{org_id}/activate")
 def activate_organization(org_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_superadmin)):
+    from app.services import suspension
     org = db.query(Organization).filter(Organization.id == org_id).first()
     if not org:
         raise HTTPException(status_code=404, detail="Organization not found")
-    org.status = "ACTIVE"
+    suspension.reactivar(org)
     _audit(db, current_user.id, "ACTIVATE_ORGANIZATION", "ORGANIZATION", org_id,
            _json.dumps({"name": org.name}))
     db.commit()

@@ -1,5 +1,5 @@
 # app/schemas/organization.py
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
@@ -190,6 +190,10 @@ class OrganizationRead(OrganizationBase):
     id: int
     is_active: Optional[bool] = True
     industry_type: Optional[str] = None
+    # Suspensión: la plataforma pinta el motivo y la fecha en la ficha.
+    suspension_motivo: Optional[str] = None
+    suspendida_en: Optional[datetime] = None
+    suspension_origen: Optional[str] = None
 
     # Equivalente en dolares. Se exponen en la lectura para que el panel de
     # Empresa arme el formulario sin un GET extra.

@@ -297,6 +297,13 @@ class Organization(Base):
 
     # SaaS
     status = Column(String, default="ACTIVE", index=True)  # ACTIVE, SUSPENDED
+    # Suspensión (2026-12-21). `status == "SUSPENDED"` SÍ bloquea a la tienda
+    # (app/services/suspension.py). El motivo se le enseña a la tienda en la
+    # pantalla «Cuenta suspendida»; ambos se limpian al reactivar.
+    suspension_motivo = Column(String(300), nullable=True)
+    suspendida_en = Column(DateTime(timezone=True), nullable=True)
+    # "adeudo" | "manual". Solo la de adeudo se reactiva sola al pagar.
+    suspension_origen = Column(String(20), nullable=True)
     plan = Column(String, default="FREE")
     branding_config = Column(String, nullable=True)  # JSON storable
 

@@ -17,6 +17,7 @@ import {
 } from '../../api/platform'
 import { toast } from '../../store/toastStore'
 import { useImpersonationStore } from '../../store/impersonationStore'
+import { alternarSuspension } from './suspenderOrg'
 import { PlatformPageShell } from '../../components/platform/PlatformPageShell'
 import { StatusBadge } from '../../components/platform/StatusBadge'
 import { SideDrawer } from '../../components/platform/SideDrawer'
@@ -452,6 +453,16 @@ export function PlatformOrgDetail() {
       <button onClick={() => setImpersonateOpen(true)} style={buttonSecondary} title="Modo auditoría — registra el acceso y navega al dashboard HQ">
         <i className="fa-solid fa-eye" /> Audit
       </button>
+      {org.is_active && (
+        <button
+          onClick={async () => { if (await alternarSuspension(org)) load() }}
+          style={org.status === 'SUSPENDED' ? buttonPrimary : buttonSecondary}
+          title={org.status === 'SUSPENDED' ? 'Devuelve el acceso a la tienda' : 'Bloquea a toda la tienda hasta reactivarla'}
+        >
+          <i className={`fa-solid ${org.status === 'SUSPENDED' ? 'fa-circle-play' : 'fa-circle-pause'}`} />
+          {org.status === 'SUSPENDED' ? ' Reactivar' : ' Suspender'}
+        </button>
+      )}
       <button onClick={() => setEditOpen(true)} style={buttonPrimary}>
         <i className="fa-solid fa-pen" /> Editar
       </button>
@@ -510,12 +521,26 @@ export function PlatformOrgDetail() {
           </span>
           <span style={{ fontSize: 11, color: 'var(--p-hint)', fontFamily: 'monospace' }}>#{org.id}</span>
         </div>
-        <div style={{ display: 'flex', gap: 18, fontSize: 12, color: 'var(--p-muted)' }}>
+        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 12, color: 'var(--p-muted)' }}>
           <div><strong style={{ color: 'var(--p-text)' }}>{counts.branches}</strong> sucursales</div>
           <div><strong style={{ color: 'var(--p-text)' }}>{counts.users}</strong> usuarios</div>
           <div><strong style={{ color: 'var(--p-text)' }}>{counts.activeModules}</strong> módulos activos</div>
         </div>
       </div>
+
+      {org.is_active && org.status === 'SUSPENDED' && (
+        <div role="status" style={{ ...card, borderColor: 'var(--p-danger)', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+          <i className="fa-solid fa-circle-pause" style={{ color: 'var(--p-danger)', marginTop: 3 }} />
+          <div style={{ minWidth: 0, fontSize: 13 }}>
+            <strong style={{ color: 'var(--p-text)' }}>
+              Tienda suspendida{org.suspendida_en ? ` desde el ${new Date(org.suspendida_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}: su gente no puede entrar.
+            </strong>
+            <div style={{ color: 'var(--p-muted)', marginTop: 4 }}>
+              Mensaje que ve la tienda: «{org.suspension_motivo || 'Tu cuenta está suspendida. Comunícate con Atlas para reactivarla.'}»
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Sección Plan y uso ────────────────────────────────────────── */}
       <section style={card}>
@@ -526,7 +551,7 @@ export function PlatformOrgDetail() {
             onChange={e => onSelectPlan(e.target.value)}
             disabled={cambiandoPlan || plans.length === 0}
             aria-label="Plan de la organización"
-            style={{ ...inputStyle, width: 'auto', minWidth: 220 }}
+            style={{ ...inputStyle, width: 'auto', minWidth: 'min(220px, 100%)', maxWidth: '100%' }}
           >
             {plans.map(p => (
               <option key={p.clave} value={p.clave}>
@@ -542,7 +567,7 @@ export function PlatformOrgDetail() {
               valor={org.perfil_ui}
               onCambio={aplicarPerfilUi}
               deshabilitado={cambiandoPerfil}
-              estilo={{ ...inputStyle, width: 'auto', minWidth: 220 }}
+              estilo={{ ...inputStyle, width: 'auto', minWidth: 'min(220px, 100%)', maxWidth: '100%' }}
             />
             <PerfilEfectivoHint perfilUi={org.perfil_ui} plan={org.plan} />
           </div>
@@ -693,7 +718,7 @@ export function PlatformOrgDetail() {
           </span>
         </div>
 
-        <div className="p-dividido" style={{ gap: 16, alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 16, alignItems: 'start' }}>
           <div>
             <label style={labelStyle}>Seleccionar preset</label>
             <select
@@ -851,7 +876,7 @@ export function PlatformOrgDetail() {
         saving={savingEdit}
         saveLabel="Guardar"
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <div style={{ gridColumn: '1 / -1' }}>
             <label style={labelStyle}>Nombre comercial *</label>
             <input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} required style={inputStyle} />

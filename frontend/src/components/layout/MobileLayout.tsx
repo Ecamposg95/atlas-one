@@ -8,6 +8,7 @@
  * desde la tablet o el escritorio.
  */
 import { useEffect } from 'react'
+import { AvisoCobro } from './AvisoCobro'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { useEnabledModulesStore } from '../../store/enabledModulesStore'
@@ -69,6 +70,8 @@ export function MobileLayout() {
           </button>
         </div>
       </header>
+
+      <AvisoCobro />
 
       {/* Contenido */}
       <main className="flex-1 overflow-y-auto">

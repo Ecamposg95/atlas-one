@@ -61,7 +61,7 @@ export function KPICard({ label, value, delta, deltaPositive, accent, icon }: KP
       </div>
       <div style={{
         fontFamily: 'var(--font-display)',
-        fontSize: 34,
+        fontSize: 'clamp(22px, 7vw, 34px)',  // en teléfono dos tarjetas por fila: una cifra de 7 dígitos no cabe a 34
         letterSpacing: '-0.03em',
         fontWeight: 600,
         color: numberColor,

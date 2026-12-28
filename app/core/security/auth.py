@@ -67,6 +67,10 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Tienda suspendida: nadie de la tienda opera (app/services/suspension.py).
+    from app.services.suspension import exigir_cuenta_activa
+    exigir_cuenta_activa(db, user, request)
+
     # Roles confinados (bodeguero): fuera de su lista de rutas, 403.
     exigir_ruta_permitida(user.role, request.method, request.url.path)
 

@@ -44,7 +44,7 @@ export function SideDrawer({
         }}
       />
       <div style={{
-        position: 'fixed', right: 0, top: 0, height: '100vh', width,
+        position: 'fixed', right: 0, top: 0, height: '100dvh', width, maxWidth: '100vw',
         background: 'var(--p-surface)',
         borderLeft: '1px solid var(--p-border)',
         boxShadow: '-20px 0 60px rgba(0,0,0,0.45)',

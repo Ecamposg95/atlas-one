@@ -35,6 +35,9 @@ export interface PlatformOrg {
   is_active: boolean
   created_at: string
   plan: string | null
+  /** Solo con `status === 'SUSPENDED'`: lo que lee la tienda y desde cuándo. */
+  suspension_motivo?: string | null
+  suspendida_en?: string | null
   /** 'auto' | 'basico' | 'completo'; null = auto. */
   perfil_ui?: string | null
 }
@@ -396,8 +399,9 @@ export const platformApi = {
   deleteOrg: (id: number, force?: boolean) =>
     client.delete(`/platform/organizations/${id}${force ? '?force=true' : ''}`).then((r) => r.data),
 
-  suspendOrg: (id: number) =>
-    client.post(`/platform/organizations/${id}/suspend`).then((r) => r.data),
+  /** Bloquea a toda la tienda; `motivo` es lo que ella lee en «Cuenta suspendida». */
+  suspendOrg: (id: number, motivo?: string) =>
+    client.post(`/platform/organizations/${id}/suspend`, { motivo: motivo || null }).then((r) => r.data),
 
   activateOrg: (id: number) =>
     client.post(`/platform/organizations/${id}/activate`).then((r) => r.data),
@@ -839,6 +843,8 @@ export interface ApiKeyListParams {
 export const API_KEY_SCOPES = [
   'catalog:read',
   'leads:write',
+  'admin:read',
+  'branches:write',
 ] as const
 
 export type ApiKeyScope = typeof API_KEY_SCOPES[number]

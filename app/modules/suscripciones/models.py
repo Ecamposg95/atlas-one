@@ -61,6 +61,8 @@ class Suscripcion(Base):
     # Foto del último cálculo; la verdad es services.calcular_estado. Solo
     # manda lo guardado cuando es manual (suspendida, cortesia).
     estado = Column(String(15), nullable=False, default=AL_CORRIENTE)
+    # Prórroga (fase 4): hasta este día, inclusive, no procede suspender por adeudo.
+    prorroga_hasta = Column(Date, nullable=True)
     notas = Column(Text, nullable=True)  # internas de plataforma; la tienda no las ve
     # Datos fiscales para un CFDI futuro.
     rfc = Column(String(13), nullable=True)

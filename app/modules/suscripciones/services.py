@@ -2,7 +2,8 @@
 
 Todo lo que escribe deja fila en `platform_audit_log` y NO hace commit: el
 router confirma la transacción. Nada de aquí bloquea accesos: `suspendida`
-es informativa.
+es informativa. El bloqueo real (suspender la organización, corte por adeudo)
+vive en `corte.py` y `app/services/suspension.py`.
 
 "Hoy" es el día de México (`hoy_mx`) y se puede inyectar en cada función.
 """

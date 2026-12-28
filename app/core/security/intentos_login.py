@@ -7,7 +7,9 @@ cuenta en tres ventanas de 15 minutos:
 
 - equipo + usuario (`LIMITE_IP_USUARIO`): quien se equivoca de contraseña
   desde su caja espera unos minutos, no más.
-- equipo (`LIMITE_IP`): un mismo equipo probando muchos usuarios.
+- equipo (`LIMITE_IP`): un mismo equipo probando muchos usuarios. No aplica a
+  la red privada del servidor (WMS y CRM entran por su gente desde ahí; ver
+  `es_servicio_interno`): a esos los frenan las otras dos ventanas.
 - usuario (`LIMITE_USUARIO`): muchos equipos probando un mismo usuario. Es alto
   a propósito: bajo, cualquiera podría dejar sin entrar a una cajera a media
   jornada tecleando mal su usuario a propósito.
@@ -22,6 +24,7 @@ muévelo a la base.
 """
 from __future__ import annotations
 
+import ipaddress
 import logging
 import math
 import threading
@@ -48,13 +51,28 @@ def ip_de(request: Request) -> str:
     return (request.client.host if request.client else "") or "desconocida"
 
 
+def es_servicio_interno(ip: str) -> bool:
+    """La petición llega de la red privada del servidor, no de un navegador.
+
+    El WMS y el CRM inician sesión por su gente desde su propio contenedor
+    (`ATLAS_API_URL=http://atlas-one-prod:8000`, sin pasar por Caddy): todas sus
+    personas comparten esa IP. Con la ventana por equipo, veinte PIN mal
+    tecleados entre todas las bodegas dejarían sin entrar a todas. Un navegador
+    nunca llega así: pasa por Caddy y trae su IP pública.
+    """
+    try:
+        dir_ip = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return dir_ip.is_private or dir_ip.is_loopback
+
+
 def _claves(ip: str, usuario: str):
     u = (usuario or "").strip().lower()
-    return (
-        (("iu", ip, u), LIMITE_IP_USUARIO),
-        (("i", ip), LIMITE_IP),
-        (("u", u), LIMITE_USUARIO),
-    )
+    claves = [(("iu", ip, u), LIMITE_IP_USUARIO), (("u", u), LIMITE_USUARIO)]
+    if not es_servicio_interno(ip):
+        claves.append((("i", ip), LIMITE_IP))
+    return tuple(claves)
 
 
 def _vigentes(clave, ahora: float) -> Deque[float]:

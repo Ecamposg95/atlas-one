@@ -6,6 +6,7 @@ import {
 } from '../../api/suscripciones'
 import { formatCurrency } from '../../utils/currency'
 import { toast } from '../../store/toastStore'
+import { PanelCorte } from './PanelCorte'
 import { PlatformPageShell } from '../../components/platform/PlatformPageShell'
 import { KPICard } from '../../components/platform/KPICard'
 import { DataTable, DataTableColumn } from '../../components/platform/DataTable'
@@ -30,6 +31,7 @@ export function PlatformSuscripciones() {
   const [estado, setEstado] = useState<EstadoSuscripcion | null>(null)
   const [datos, setDatos] = useState<ListaSuscripciones | null>(null)
   const [cargando, setCargando] = useState(true)
+  const [version, setVersion] = useState(0)
 
   useEffect(() => {
     let vivo = true
@@ -39,7 +41,7 @@ export function PlatformSuscripciones() {
       .catch((e) => toast.error(e?.response?.data?.detail || 'No se pudieron cargar las suscripciones'))
       .finally(() => { if (vivo) setCargando(false) })
     return () => { vivo = false }
-  }, [estado])
+  }, [estado, version])
 
   const t = datos?.totales
   const columnas: DataTableColumn<FilaSuscripcion>[] = [
@@ -50,9 +52,9 @@ export function PlatformSuscripciones() {
       accessor: (f) => `${formatCurrency(num(f.precio_mxn))} ${f.periodicidad === 'anual' ? '/año' : '/mes'}`,
     },
     { key: 'renovacion', label: 'Próxima renovación', accessor: (f) => fechaCorta(f.proxima_renovacion), sortValue: (f) => f.proxima_renovacion, sortable: true },
-    { key: 'estado', label: 'Estado', accessor: (f) => <PildoraEstado estado={f.estado} />, sortValue: (f) => f.estado, sortable: true },
+    { key: 'estado', label: 'Estado', enTarjeta: true, accessor: (f) => <PildoraEstado estado={f.estado} />, sortValue: (f) => f.estado, sortable: true },
     {
-      key: 'vencido', label: 'Saldo vencido', sortable: true, sortValue: (f) => num(f.saldo_vencido),
+      key: 'vencido', label: 'Saldo vencido', enTarjeta: true, sortable: true, sortValue: (f) => num(f.saldo_vencido),
       accessor: (f) => (
         <span style={{ color: num(f.saldo_vencido) > 0 ? 'var(--p-danger)' : 'var(--p-muted)', fontVariantNumeric: 'tabular-nums' }}>
           {formatCurrency(num(f.saldo_vencido))}
@@ -80,6 +82,8 @@ export function PlatformSuscripciones() {
         </>
       )}
     >
+      <PanelCorte alCambiar={() => setVersion((v) => v + 1)} />
+
       <div role="group" aria-label="Filtrar por estado" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" style={chip(estado === null)} aria-pressed={estado === null} onClick={() => setEstado(null)}>
           Todas
