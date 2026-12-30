@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Atlas ONE — Un punto de venta por cada giro</title>
-<meta name="description" content="Software de operación para negocios en México. Atlas ONE llega configurado para tu giro: mesas y comandas, citas, inventario, caja y cortes.">
+<meta name="description" content="Software de operación para negocios en México. Atlas ONE llega configurado para tu giro: mesas y comandas, tallas y colores, inventario, caja y cortes.">
 <meta name="theme-color" content="#050505">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -102,7 +102,7 @@
   .sistema small{display:block;margin-top:10px;color:var(--dim);font-size:13px}
 
   /* Módulos */
-  .modulos{background:var(--night)}
+  .modulos{background:var(--night);overflow-x:clip}
   .modulos__resplandor{position:absolute;right:-180px;top:-120px;width:900px;height:560px;filter:blur(50px);pointer-events:none;
     background:radial-gradient(50% 50% at 50% 50%,rgba(255,106,31,.26),rgba(255,106,31,0))}
   .reja{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:52px}
@@ -167,7 +167,7 @@
       <h1 class="titular">Un punto de venta por <em>cada giro.</em></h1>
       <p class="entrada">
         Atlas ONE llega configurado para tu negocio. <b>Mesas y comandas</b> si vendes comida.
-        <b>Citas</b> si atiendes en silla. <b>Botellas y varianza</b> si abres una barra.
+        <b>Tallas y colores</b> si vendes ropa. <b>Botellas y varianza</b> si abres una barra.
         No es un sistema genérico que tú tienes que amoldar.
       </p>
       <div class="acciones">
@@ -208,11 +208,11 @@
           <li>Caja y cortes</li>
           <li>Clientes y cobranza</li>
           <li>Compras a proveedor</li>
-          <li>Citas y agenda</li>
+          <li>Etiquetas y escáner</li>
           <li>Reportes y tablero</li>
         </ol>
         <div class="sistema__total"><span class="cejilla">Total</span><strong>Un solo sistema</strong></div>
-        <small>Sin módulos que se compran aparte.</small>
+        <small>Los módulos se activan según tu giro y tu plan.</small>
       </aside>
     </div>
   </section>
@@ -229,7 +229,7 @@
         <article class="celda"><span class="celda__clave">CAJA</span><h3>Caja y cortes</h3><p>Sesión por turno, vuelto registrado en cada venta y el corte cuadrado al cerrar.</p></article>
         <article class="celda"><span class="celda__clave">CLI</span><h3>Clientes</h3><p>Cuentas por cobrar, abonos y antigüedad de saldos para saber quién te debe y desde cuándo.</p></article>
         <article class="celda"><span class="celda__clave">COM</span><h3>Compras</h3><p>Órdenes a proveedor y entrada a almacén que actualiza existencias sin recapturar.</p></article>
-        <article class="celda"><span class="celda__clave">AGE</span><h3>Citas</h3><p>Agenda por persona y portal público para que tus clientes aparten solos.</p></article>
+        <article class="celda"><span class="celda__clave">ETQ</span><h3>Etiquetas y escáner</h3><p>Etiquetas con código de barras y consulta de productos desde el teléfono.</p></article>
         <article class="celda"><span class="celda__clave">MESA</span><h3>Mesas y cocina</h3><p>Comandas por mesa y pantalla de cocina para que el pase deje de gritarse.</p></article>
         <article class="celda"><span class="celda__clave">REC</span><h3>Recetas e insumos</h3><p>Costo real por platillo y descuento de insumos con cada venta.</p></article>
         <article class="celda"><span class="celda__clave">BAR</span><h3>Barra</h3><p>Control de botellas por turno y la varianza entre lo servido y lo cobrado.</p></article>
